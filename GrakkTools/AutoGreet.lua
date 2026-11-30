@@ -11,6 +11,32 @@ local function Cancel()
     if pending then pending:Cancel(); pending = nil end
 end
 
+local function HasCyrillicPartyMember()
+    -- UTF-8 ranges for Cyrillic, Supplement, and Extended A–D.
+    for index = 1, GetNumSubgroupMembers() do
+        local name = UnitName("party" .. index)
+        if name and (name:find("[\208-\211][\128-\191]")
+            or name:find("\212[\128-\175]")
+            or name:find("\226\183[\160-\191]")
+            or name:find("\234\153[\128-\191]")
+            or name:find("\234\154[\128-\159]")
+            or name:find("\225\178[\128-\143]")
+            or name:find("\240\158\128[\176-\191]")
+            or name:find("\240\158\129[\128-\191]")
+            or name:find("\240\158\130[\128-\143]")) then
+            return true
+        end
+    end
+    return false
+end
+
+local function Send(message, channel)
+    if not message:find("%S") then return end
+    if not channel then GT.Print("[Only me] " .. message); return end
+    local ok = pcall(C_ChatInfo.SendChatMessage, message, channel)
+    if not ok then GT.Print("[Chat unavailable] " .. message) end
+end
+
 local function Schedule()
     if not eligible or pending or not GT.db.greetEnabled then return end
     if not IsInGroup() or GetNumGroupMembers() < 2 then return end
@@ -21,12 +47,12 @@ local function Schedule()
         if not eligible or not GT.db.greetEnabled or not IsInGroup()
             or GetNumGroupMembers() < 2 then return end
         eligible = false
-        local message = GT.db.greetMessage
-        if not message:find("%S") then return end
         local channel = GT.ResolveChannel(GT.db.greetChannel)
-        if not channel then GT.Print("[Only me] " .. message); return end
-        local ok = pcall(C_ChatInfo.SendChatMessage, message, channel)
-        if not ok then GT.Print("[Chat unavailable] " .. message) end
+        Send(GT.db.greetMessage, channel)
+        local extra = GT.db.greetCyrillicMessage
+        if extra:find("%S") and not IsInRaid() and HasCyrillicPartyMember() then
+            Send(extra, channel)
+        end
     end)
 end
 
@@ -40,7 +66,10 @@ function Greet.Test()
     if GT.db.greetMessage:find("%S") then
         GT.Print("[AutoGreet test] " .. GT.db.greetMessage)
     else
-        GT.Print("AutoGreet message is blank; no greeting will be sent.")
+        GT.Print("AutoGreet greeting message is blank.")
+    end
+    if GT.db.greetCyrillicMessage:find("%S") then
+        GT.Print("[Cyrillic greeting preview] " .. GT.db.greetCyrillicMessage)
     end
 end
 

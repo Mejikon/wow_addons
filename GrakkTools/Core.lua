@@ -3,6 +3,7 @@ local addonName, GT = ...
 GT.defaults = {
     greetEnabled = true,
     greetMessage = "hello :)",
+    greetCyrillicMessage = "privet :)",
     greetDelay = 2.5,
     greetChannel = "AUTO",
     lootEnabled = true,
@@ -43,6 +44,7 @@ local function InitializeDB()
     db.greetDelay = GT.NormalizeDelay(db.greetDelay, GT.defaults.greetDelay, 30)
     db.lootDelay = GT.NormalizeDelay(db.lootDelay, GT.defaults.lootDelay, 60)
     db.greetMessage = GT.SaveMessage(db.greetMessage)
+    db.greetCyrillicMessage = GT.SaveMessage(db.greetCyrillicMessage)
     db.lootMessage = GT.SaveMessage(db.lootMessage)
     GrakkToolsDB, GT.db = db, db
 end

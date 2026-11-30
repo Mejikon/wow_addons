@@ -170,15 +170,17 @@ function GT.CreateSettings()
     local lootChanged = GT.LootWatch.SettingsChanged
     local page = pages[1]
     Label(page, "Group greetings", 0, 0, "GameFontNormalLarge")
-    Label(page, "Send one greeting when you join a new group.", 0, 26, nil, colors.muted)
+    Label(page, "Send a greeting when you join a new group.", 0, 26, nil, colors.muted)
     Checkbox(page, "greetEnabled", "Enable automatic greetings", 58, greetChanged)
     Rule(page, 0, 98, 556)
     Message(page, "greetMessage", "Greeting message", 124, "Leave blank to skip sending.")
-    Channel(page, "greetChannel", 224)
-    Delay(page, "greetDelay", 274, 30, greetChanged)
-    Rule(page, 0, 362, 556)
-    Button(page, "Preview message", 0, 384, 166, GT.AutoGreet.Test, true)
-    Button(page, "Reset defaults", 412, 384, 144, function() Reset("greet", greetChanged) end)
+    Message(page, "greetCyrillicMessage", "Extra greeting for Cyrillic names", 212,
+        "Sent once if a party member has a Cyrillic name. Leave blank to skip.")
+    Channel(page, "greetChannel", 312)
+    Delay(page, "greetDelay", 362, 30, greetChanged)
+    Rule(page, 0, 450, 556)
+    Button(page, "Preview messages", 0, 472, 166, GT.AutoGreet.Test, true)
+    Button(page, "Reset defaults", 412, 472, 144, function() Reset("greet", greetChanged) end)
 
     page = pages[2]
     Label(page, "Mythic+ wish list", 0, 0, "GameFontNormalLarge")
