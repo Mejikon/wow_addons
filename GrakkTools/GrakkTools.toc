@@ -1,0 +1,11 @@
+## Interface: 120100
+## Title: GrakkTools
+## Notes: Group greetings and a Mythic+ loot wish list.
+## Author: Grakki
+## Version: 2.0.0
+## SavedVariables: GrakkToolsDB
+
+Core.lua
+AutoGreet.lua
+LootWatch.lua
+Settings.lua
