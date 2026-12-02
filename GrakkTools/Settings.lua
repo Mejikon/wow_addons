@@ -72,7 +72,7 @@ local function Checkbox(parent, key, text, y, changed)
     Label(check, text, 30, 6, "GameFontHighlight")
     check:SetScript("OnClick", function(self)
         GT.db[key] = self:GetChecked() and true or false
-        changed()
+        if changed then changed() end
     end)
     refreshers[#refreshers + 1] = function() check:SetChecked(GT.db[key]) end
 end
@@ -119,7 +119,7 @@ local function Reset(prefix, changed)
     for key, value in pairs(GT.defaults) do
         if key:sub(1, #prefix) == prefix then GT.db[key] = value end
     end
-    changed()
+    if changed then changed() end
     Refresh()
 end
 
@@ -158,7 +158,7 @@ function GT.CreateSettings()
     end
 
     Rule(window, 32, 122, 556)
-    for i, title in ipairs({ "AutoGreet", "Loot Watch" }) do
+    for i, title in ipairs({ "AutoGreet", "Loot Watch", "Bloodlust" }) do
         local page = CreateFrame("Frame", nil, window)
         page:SetPoint("TOPLEFT", 32, -146)
         page:SetSize(556, 570)
@@ -184,11 +184,21 @@ function GT.CreateSettings()
 
     page = pages[2]
     Label(page, "Mythic+ wish list", 0, 0, "GameFontNormalLarge")
-    Label(page, "Ask party members about watched drops after a key.", 0, 26, nil, colors.muted)
-    Checkbox(page, "lootEnabled", "Enable automatic loot whispers", 49, lootChanged)
-    Checkbox(page, "lootSkipOwned", "Skip items in my bags or equipped", 77, lootChanged)
-    local add = Edit(page, 0, 119, 336, 2048)
-    local notice = Label(page, "Enter item IDs, separated by commas or spaces.", 0, 157, nil, colors.muted)
+    local list = CreateFrame("Frame", nil, page)
+    list:SetAllPoints()
+    local options = CreateFrame("Frame", nil, page)
+    options:SetAllPoints()
+    options:Hide()
+
+    Button(page, "Whisper settings", 412, 0, 144, function(self)
+        local showOptions = not options:IsShown()
+        list:SetShown(not showOptions)
+        options:SetShown(showOptions)
+        self.label:SetText(showOptions and "Back to wish list" or "Whisper settings")
+        if not showOptions then GT.RefreshLootList() end
+    end)
+    local add = Edit(list, 0, 52, 336, 2048)
+    local notice = Label(list, "Enter item IDs, separated by commas or spaces.", 0, 90, nil, colors.muted)
     local function AddIDs()
         local parsed, normalized = GT.LootWatch.ParseIDs(add:GetText())
         if not parsed or normalized == "" then notice:SetText("Enter valid positive item IDs."); return end
@@ -200,11 +210,12 @@ function GT.CreateSettings()
         GT.RefreshLootList()
     end
     add:SetScript("OnEnterPressed", AddIDs)
-    Button(page, "Add items", 348, 119, 104, AddIDs, true)
-    Button(page, "Retry names", 464, 119, 92, function() GT.LootWatch.RetryItems() end)
-    local scroll = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 0, -181)
-    scroll:SetSize(530, 180)
+    Button(list, "Add items", 348, 52, 104, AddIDs, true)
+    Button(list, "Retry names", 464, 52, 92, function() GT.LootWatch.RetryItems() end)
+    local listHeight = 450
+    local scroll = CreateFrame("ScrollFrame", nil, list, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 0, -112)
+    scroll:SetSize(530, listHeight)
     local content = CreateFrame("Frame", nil, scroll)
     content:SetSize(530, 1)
     scroll:SetScrollChild(content)
@@ -221,7 +232,7 @@ function GT.CreateSettings()
         GT.RefreshLootList()
     end
     function GT.RefreshLootList()
-        if not window:IsShown() or not pages[2]:IsShown() then return end
+        if not window:IsShown() or not pages[2]:IsShown() or not list:IsShown() then return end
         local parsed = GT.LootWatch.ParseIDs(GT.db.lootItemIDs) or {}
         local ordered = {}
         for id in pairs(parsed) do ordered[#ordered + 1] = id end
@@ -234,10 +245,11 @@ function GT.CreateSettings()
                 row = CreateFrame("Frame", nil, content, "BackdropTemplate")
                 Paint(row, colors.panel)
                 row.icon = row:CreateTexture(nil, "ARTWORK")
-                row.icon:SetPoint("TOPLEFT", 12, -14); row.icon:SetSize(34, 34)
+                row.icon:SetPoint("LEFT", 12, 0)
+                row.icon:SetSize(44, 44)
                 row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-                row.name = Label(row, "", 58, 12, "GameFontHighlight", colors.text, 382)
-                row.meta = Label(row, "", 58, 36, nil, colors.muted)
+                row.name = Label(row, "", 68, 12, "GameFontNormalLarge", colors.text, 398)
+                row.meta = Label(row, "", 68, 36, "GameFontHighlight", colors.muted)
                 row.remove = Button(row, "X", 480, 15, 28, function() Remove(row.itemID) end)
                 row:EnableMouse(true)
                 row:SetScript("OnEnter", function(self)
@@ -251,7 +263,7 @@ function GT.CreateSettings()
             row.itemID, row.link = id, link
             row.name:SetText(name); row.icon:SetTexture(icon or 134400)
             local nameHeight = math.max(14, row.name:GetStringHeight())
-            row.meta:ClearAllPoints(); row.meta:SetPoint("TOPLEFT", 58, -(18 + nameHeight))
+            row.meta:ClearAllPoints(); row.meta:SetPoint("TOPLEFT", 68, -(18 + nameHeight))
             row.meta:SetText("ID " .. id .. "   /   " .. status)
             row.meta:SetTextColor(unpack(owned and { 0.40, 0.83, 0.69, 1 } or colors.muted))
             local height = math.max(64, nameHeight + 44)
@@ -259,19 +271,30 @@ function GT.CreateSettings()
             y = y + height + 6
         end
         for i = #ordered + 1, #rows do rows[i]:Hide() end
-        content:SetHeight(math.max(180, y))
-        scroll:SetVerticalScroll(math.min(scroll:GetVerticalScroll(), math.max(0, y - 180)))
+        content:SetHeight(math.max(listHeight, y))
+        scroll:SetVerticalScroll(math.min(scroll:GetVerticalScroll(), math.max(0, y - listHeight)))
     end
     refreshers[#refreshers + 1] = GT.RefreshLootList
-    Rule(page, 0, 374, 556)
-    Message(page, "lootMessage", "Whisper message", 391, "Use %item to insert the item name.")
-    Delay(page, "lootDelay", 474, 60)
-    Button(page, "Preview message", 0, 539, 166, GT.LootWatch.Test, true)
-    Button(page, "Reset defaults", 412, 539, 144, function()
+    Checkbox(options, "lootEnabled", "Enable automatic loot whispers", 52, lootChanged)
+    Checkbox(options, "lootSkipOwned", "Skip items in my bags or equipped", 80, lootChanged)
+    Rule(options, 0, 122, 556)
+    Message(options, "lootMessage", "Whisper message", 144, "Use %item to insert the item name.")
+    Delay(options, "lootDelay", 236, 60)
+    Button(options, "Preview message", 0, 314, 166, GT.LootWatch.Test, true)
+    Button(options, "Reset defaults", 412, 314, 144, function()
         notice:SetText("Enter item IDs, separated by commas or spaces.")
         add:SetText("")
         Reset("loot", lootChanged)
     end)
+    page = pages[3]
+    Label(page, "Bloodlust readiness", 0, 0, "GameFontNormalLarge")
+    Label(page, "Announce when your Bloodlust lockout expires.", 0, 26, nil, colors.muted)
+    Checkbox(page, "bloodlustEnabled", "Enable Bloodlust announcements", 58)
+    Rule(page, 0, 98, 556)
+    Message(page, "bloodlustMessage", "Ready message", 124, "Leave blank to skip sending.")
+    Label(page, "Sends to your group chat, or to your own chat when solo.", 0, 220, nil, colors.muted)
+    Button(page, "Reset defaults", 412, 270, 144, function() Reset("bloodlust") end)
+
     window:SetScript("OnShow", Refresh)
     window:Hide()
     Select(1)

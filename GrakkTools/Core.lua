@@ -6,6 +6,8 @@ GT.defaults = {
     greetCyrillicMessage = "privet :)",
     greetDelay = 2.5,
     greetChannel = "AUTO",
+    bloodlustEnabled = true,
+    bloodlustMessage = "Bloodlust Ready",
     lootEnabled = true,
     lootSkipOwned = true,
     lootDelay = 3,
@@ -45,6 +47,7 @@ local function InitializeDB()
     db.lootDelay = GT.NormalizeDelay(db.lootDelay, GT.defaults.lootDelay, 60)
     db.greetMessage = GT.SaveMessage(db.greetMessage)
     db.greetCyrillicMessage = GT.SaveMessage(db.greetCyrillicMessage)
+    db.bloodlustMessage = GT.SaveMessage(db.bloodlustMessage)
     db.lootMessage = GT.SaveMessage(db.lootMessage)
     GrakkToolsDB, GT.db = db, db
 end
@@ -73,6 +76,7 @@ frame:SetScript("OnEvent", function(self, _, loadedAddon)
     InitializeDB()
     GT.AutoGreet.Initialize()
     GT.LootWatch.Initialize()
+    GT.Bloodlust.Initialize()
 end)
 
 SLASH_GRAKKTOOLS1 = "/grakktools"
