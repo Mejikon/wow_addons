@@ -8,6 +8,7 @@ GT.defaults = {
     greetChannel = "AUTO",
     bloodlustEnabled = true,
     bloodlustMessage = "Bloodlust Ready",
+    bloodlustChannel = "AUTO",
     bloodlustPanel = true,
     bloodlustPanelLocked = true,
     bloodlustPanelMythicOnly = false,
@@ -30,7 +31,7 @@ GT.channelLabels = {
 }
 
 function GT.Print(message)
-    print("|cff8cceffGrakkTools:|r " .. message)
+    print("|cff8cceffMejiTools:|r " .. message)
 end
 
 function GT.SaveMessage(text)
@@ -43,7 +44,9 @@ function GT.NormalizeDelay(value, default, maximum)
 end
 
 local function InitializeDB()
-    local saved = type(GrakkToolsDB) == "table" and GrakkToolsDB or {}
+    local saved = MejiToolsDB
+    if type(saved) ~= "table" then saved = GrakkToolsDB end
+    if type(saved) ~= "table" then saved = {} end
     local db = {}
     for key, default in pairs(GT.defaults) do
         local value = saved[key]
@@ -52,6 +55,7 @@ local function InitializeDB()
     end
     if not GT.channelLabels[db.greetChannel] then db.greetChannel = GT.defaults.greetChannel end
     if not GT.channelLabels[db.thanksChannel] then db.thanksChannel = GT.defaults.thanksChannel end
+    if not GT.channelLabels[db.bloodlustChannel] then db.bloodlustChannel = GT.defaults.bloodlustChannel end
     db.greetDelay = GT.NormalizeDelay(db.greetDelay, GT.defaults.greetDelay, 30)
     db.lootDelay = GT.NormalizeDelay(db.lootDelay, GT.defaults.lootDelay, 60)
     db.greetMessage = GT.SaveMessage(db.greetMessage)
@@ -63,12 +67,15 @@ local function InitializeDB()
     db.thanksMessage = GT.SaveMessage(db.thanksMessage)
     db.lootReasons = type(saved.lootReasons) == "table" and saved.lootReasons or {}
     db.runHistory = type(saved.runHistory) == "table" and saved.runHistory or {}
+    db.characterRunHistory = type(saved.characterRunHistory) == "table" and saved.characterRunHistory or {}
+    db.characterWishLists = type(saved.characterWishLists) == "table" and saved.characterWishLists or {}
+    db.dungeonNotes = type(saved.dungeonNotes) == "table" and saved.dungeonNotes or {}
     local position = saved.bloodlustPanelPosition
     if type(position) == "table" and type(position.x) == "number" and type(position.y) == "number"
         and math.abs(position.x) < math.huge and math.abs(position.y) < math.huge then
         db.bloodlustPanelPosition = position
     end
-    GrakkToolsDB, GT.db = db, db
+    MejiToolsDB, GT.db = db, db
 end
 
 function GT.ResolveChannel(channel)
@@ -98,8 +105,9 @@ frame:SetScript("OnEvent", function(self, _, loadedAddon)
     GT.Bloodlust.Initialize()
 end)
 
-SLASH_GRAKKTOOLS1 = "/grakktools"
-SLASH_GRAKKTOOLS2 = "/gt"
-SlashCmdList.GRAKKTOOLS = function()
+SLASH_MEJITOOLS1 = "/mejitools"
+SLASH_MEJITOOLS2 = "/mt"
+SLASH_MEJITOOLS3 = "/gt"
+SlashCmdList.MEJITOOLS = function()
     GT.ToggleSettings()
 end

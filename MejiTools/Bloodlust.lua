@@ -51,7 +51,7 @@ end
 function Bloodlust.Test(send)
     local message = GT.db.bloodlustMessage
     if not message:find("%S") then GT.Print("The Bloodlust message is blank."); return end
-    local channel = GT.ResolveChannel("AUTO")
+    local channel = GT.ResolveChannel(GT.db.bloodlustChannel)
     local locked = C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
     if send then
         Announce("[Bloodlust test] " .. message, channel)
@@ -85,7 +85,7 @@ local function Check()
 
     local message = GT.db.bloodlustMessage
     if not message:find("%S") then return end
-    Announce(message, GT.ResolveChannel("AUTO"))
+    Announce(message, GT.ResolveChannel(GT.db.bloodlustChannel))
 end
 
 function Bloodlust.RefreshPanel()

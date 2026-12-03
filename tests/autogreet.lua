@@ -30,8 +30,8 @@ function GetNumSubgroupMembers() return #party end
 function UnitName(unit) return party[tonumber(unit:match("^party(%d+)$"))] end
 
 SlashCmdList = {}
-assert(loadfile("GrakkTools/Core.lua"))("GrakkTools", GT)
-assert(loadfile("GrakkTools/AutoGreet.lua"))("GrakkTools", GT)
+assert(loadfile("MejiTools/Core.lua"))("MejiTools", GT)
+assert(loadfile("MejiTools/AutoGreet.lua"))("MejiTools", GT)
 GT.db = GT.defaults
 
 local function greet(names)

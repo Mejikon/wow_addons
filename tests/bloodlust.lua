@@ -5,11 +5,10 @@ local now, auras, messages = 0, {}, {}
 local channel = "PARTY"
 local GT = {
     db = { bloodlustEnabled = true, bloodlustMessage = "Bloodlust Ready", bloodlustPanel = true,
-        bloodlustPanelLocked = true },
-    channelLabels = { PARTY = "Party" },
+        bloodlustPanelLocked = true, bloodlustChannel = "AUTO" },
+    channelLabels = { PARTY = "Party", INSTANCE_CHAT = "Instance group" },
     ResolveChannel = function(mode)
-        assert(mode == "AUTO")
-        return channel
+        if mode == "AUTO" or mode == channel then return channel end
     end,
     Print = function(message) messages[#messages + 1] = { message, "LOCAL" } end,
 }
@@ -69,7 +68,7 @@ C_ChatInfo = {
     end,
 }
 
-assert(loadfile("GrakkTools/Bloodlust.lua"))("GrakkTools", GT)
+assert(loadfile("MejiTools/Bloodlust.lua"))("MejiTools", GT)
 GT.Bloodlust.Initialize()
 onEvent()
 assert(#messages == 0, "login without a lockout must be silent")
@@ -162,3 +161,18 @@ GT.Bloodlust.Test(false)
 assert(messages[3][1]:find("Party", 1, true) and messages[3][2] == "LOCAL")
 GT.Bloodlust.Test(true)
 assert(messages[4][1] == "[Bloodlust test] Bloodlust Ready" and messages[4][2] == "PARTY")
+
+GT.db.bloodlustChannel = "INSTANCE_CHAT"
+GT.Bloodlust.Test(true)
+assert(messages[5][2] == "LOCAL", "unavailable destination must fall back to local chat")
+channel = "INSTANCE_CHAT"
+GT.Bloodlust.Test(false)
+assert(messages[6][1]:find("Instance group", 1, true) and messages[6][2] == "LOCAL")
+GT.Bloodlust.Test(true)
+assert(messages[7][2] == "INSTANCE_CHAT")
+auras[80354] = { expirationTime = now + 600 }
+onEvent()
+now = now + 600
+auras[80354] = nil
+onEvent()
+assert(messages[8][1] == "Bloodlust Ready" and messages[8][2] == "INSTANCE_CHAT")

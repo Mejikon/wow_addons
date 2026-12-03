@@ -123,9 +123,92 @@ local function Reset(prefix, changed)
     Refresh()
 end
 
+local function RatingChart(parent)
+    local chart = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    chart:SetSize(518, 150)
+    Paint(chart, colors.panel)
+    local title = Label(chart, "", 12, 9, "GameFontNormal", colors.text)
+    local top = Label(chart, "", 12, 30, nil, colors.muted)
+    local bottom = Label(chart, "", 12, 109, nil, colors.muted)
+    local startDate = Label(chart, "", 52, 126, nil, colors.muted)
+    local endDate = Label(chart, "", 416, 126, nil, colors.muted)
+    Rule(chart, 52, 37, 444)
+    Rule(chart, 52, 116, 444)
+    local dots, lines = {}, {}
+
+    return chart, function(points)
+        chart:SetShown(#points > 0)
+        if #points == 0 then return end
+        local first, last = points[1], points[#points]
+        local low, high = first.score, first.score
+        for _, point in ipairs(points) do
+            low, high = math.min(low, point.score), math.max(high, point.score)
+        end
+        if low == high then low, high = math.max(0, low - 10), high + 10 end
+        title:SetText(("Mythic+ rating: %.0f (%+.0f)"):format(last.score, last.score - first.score))
+        top:SetText(("%.0f"):format(high))
+        bottom:SetText(("%.0f"):format(low))
+        startDate:SetText(date("%d %b %Y", first.at))
+        endDate:SetText(first.at ~= last.at and date("%d %b %Y", last.at) or "")
+
+        for i, point in ipairs(points) do
+            local dot = dots[i]
+            if not dot then
+                dot = CreateFrame("Frame", nil, chart)
+                dot:SetSize(14, 14)
+                dot:EnableMouse(true)
+                local marker = dot:CreateTexture(nil, "OVERLAY")
+                marker:SetSize(7, 7)
+                marker:SetPoint("CENTER")
+                marker:SetColorTexture(unpack(colors.accent))
+                dot:SetScript("OnEnter", function(self)
+                    local sample = self.point
+                    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                    GameTooltip:SetText(("Rating %.0f"):format(sample.score))
+                    GameTooltip:AddLine(date("%d %b %Y, %H:%M", sample.at), 1, 1, 1)
+                    if sample.run then
+                        GameTooltip:AddLine(("%s +%d"):format(sample.run.name, sample.run.level), 1, 1, 1)
+                        if sample.run.scoreBefore then
+                            GameTooltip:AddLine(("%+.0f rating"):format(sample.score - sample.run.scoreBefore), 1, 1, 1)
+                        end
+                    else
+                        GameTooltip:AddLine("Before the first recorded run", 1, 1, 1)
+                    end
+                    GameTooltip:Show()
+                end)
+                dot:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                dot:SetScript("OnHide", function(self)
+                    if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+                end)
+                dots[i] = dot
+            end
+            dot.point = point
+            local x = 52 + 444 * (point.at - first.at) / math.max(1, last.at - first.at)
+            local y = -116 + 79 * (point.score - low) / (high - low)
+            dot:ClearAllPoints()
+            dot:SetPoint("CENTER", chart, "TOPLEFT", x, y)
+            dot:Show()
+            if i > 1 then
+                local line = lines[i - 1]
+                if not line then
+                    line = chart:CreateLine(nil, "ARTWORK")
+                    line:SetColorTexture(unpack(colors.accent))
+                    line:SetThickness(2)
+                    lines[i - 1] = line
+                end
+                line:SetStartPoint("CENTER", dots[i - 1])
+                line:SetEndPoint("CENTER", dot)
+                line:Show()
+            end
+        end
+        for i = #points + 1, #dots do dots[i]:Hide() end
+        for i = #points, #lines do lines[i]:Hide() end
+    end
+end
+
 function GT.CreateSettings()
     if window then return end
-    window = CreateFrame("Frame", "GrakkToolsSettings", UIParent, "BackdropTemplate")
+    window = CreateFrame("Frame", "MejiToolsSettings", UIParent, "BackdropTemplate")
     window:SetSize(WIDTH, HEIGHT)
     window:SetPoint("CENTER")
     if GetScreenWidth and GetScreenHeight then
@@ -136,7 +219,7 @@ function GT.CreateSettings()
     window:SetClampedToScreen(true)
     window:SetMovable(true)
     window:EnableMouse(true)
-    tinsert(UISpecialFrames, "GrakkToolsSettings")
+    tinsert(UISpecialFrames, "MejiToolsSettings")
 
     local header = CreateFrame("Frame", nil, window)
     header:SetPoint("TOPLEFT")
@@ -145,7 +228,7 @@ function GT.CreateSettings()
     header:RegisterForDrag("LeftButton")
     header:SetScript("OnDragStart", function() window:StartMoving() end)
     header:SetScript("OnDragStop", function() window:StopMovingOrSizing() end)
-    Label(header, "GrakkTools", 32, 24, "GameFontNormalHuge", colors.text)
+    Label(header, "MejiTools", 32, 24, "GameFontNormalHuge", colors.text)
     Button(header, "Close", 516, 22, 72, function() window:Hide() end)
 
     local function Select(index)
@@ -198,29 +281,38 @@ function GT.CreateSettings()
         self.label:SetText(showOptions and "Back to wish list" or "Whisper settings")
         if not showOptions then GT.RefreshLootList() end
     end)
-    local add = Edit(list, 0, 52, 242, false)
-    local notice = Label(list, "Paste item links, IDs, or an exported wish list.", 0, 90, nil, colors.muted)
+    local wishCharacter
+    local wishPicker = Button(list, "", 138, 50, 418, function()
+        local choices = GT.LootWatch.WishlistCharacters()
+        for i, character in ipairs(choices) do
+            if character == wishCharacter then wishCharacter = choices[i % #choices + 1]; break end
+        end
+        GT.RefreshLootList()
+    end)
+    Label(list, "Character", 0, 59, "GameFontHighlight")
+    local add = Edit(list, 0, 92, 242, false)
+    local notice = Label(list, "Paste item links, IDs, or an exported wish list.", 0, 130, nil, colors.muted)
     local function AddIDs()
-        local imported, errorMessage = GT.LootWatch.Import(add:GetText())
+        local imported, errorMessage = GT.LootWatch.Import(add:GetText(), wishCharacter)
         if not imported then notice:SetText(errorMessage); return end
         add:SetText(""); add:ClearFocus()
         notice:SetText("Wish list updated.")
         GT.RefreshLootList()
     end
     add:SetScript("OnEnterPressed", AddIDs)
-    Button(list, "Import / Add", 250, 52, 106, AddIDs, true)
-    Button(list, "Export", 364, 52, 92, function()
-        local exported = GT.LootWatch.Export()
+    Button(list, "Import / Add", 250, 92, 106, AddIDs, true)
+    Button(list, "Export", 364, 92, 92, function()
+        local exported = GT.LootWatch.Export(wishCharacter)
         if exported == "" then notice:SetText("The wish list is empty or invalid."); return end
         add:SetText(exported)
         add:SetFocus()
         add:HighlightText()
         notice:SetText("Copy the selected text to share your wish list.")
     end)
-    Button(list, "Retry names", 464, 52, 92, function() GT.LootWatch.RetryItems() end)
-    local listHeight = 450
+    Button(list, "Retry names", 464, 92, 92, function() GT.LootWatch.RetryItems() end)
+    local listHeight = 410
     local scroll = CreateFrame("ScrollFrame", nil, list, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 0, -112)
+    scroll:SetPoint("TOPLEFT", 0, -152)
     scroll:SetSize(530, listHeight)
     local content = CreateFrame("Frame", nil, scroll)
     content:SetSize(530, 1)
@@ -228,19 +320,24 @@ function GT.CreateSettings()
     local rows = {}
     local empty = Label(content, "Your wish list is empty.\nAdd an item ID above to start tracking.", 18, 28, "GameFontHighlight", colors.muted, 460)
     local function Remove(id)
-        local parsed = GT.LootWatch.ParseIDs(GT.db.lootItemIDs) or {}
+        local wishes = GT.LootWatch.WishList(wishCharacter)
+        local parsed = GT.LootWatch.ParseIDs(wishes.itemIDs) or {}
         parsed[id] = nil
         local values = {}
         for itemID in pairs(parsed) do values[#values + 1] = tostring(itemID) end
         local _, normalized = GT.LootWatch.ParseIDs(table.concat(values, ","))
-        GT.db.lootItemIDs = normalized
-        GT.db.lootReasons[id] = nil
+        wishes.itemIDs = normalized
+        wishes.reasons[id] = nil
         GT.LootWatch.SettingsChanged()
         GT.RefreshLootList()
     end
     function GT.RefreshLootList()
         if not window:IsShown() or not pages[2]:IsShown() or not list:IsShown() then return end
-        local parsed = GT.LootWatch.ParseIDs(GT.db.lootItemIDs) or {}
+        wishCharacter = wishCharacter or GT.LootWatch.CurrentCharacter()
+        local current = GT.LootWatch.CurrentCharacter()
+        wishPicker.label:SetText(wishCharacter or "Character unavailable")
+        wishPicker:SetEnabled(#GT.LootWatch.WishlistCharacters() > 1)
+        local parsed = GT.LootWatch.ParseIDs(GT.LootWatch.WishList(wishCharacter).itemIDs) or {}
         local ordered = {}
         for id in pairs(parsed) do ordered[#ordered + 1] = id end
         table.sort(ordered)
@@ -258,14 +355,18 @@ function GT.CreateSettings()
                 row.name = Label(row, "", 68, 12, "GameFontNormalLarge", colors.text, 398)
                 row.meta = Label(row, "", 68, 36, "GameFontHighlight", colors.muted)
                 row.reason = Button(row, "", 360, 28, 104, function(self)
-                    local nextReason = GT.LootWatch.Reason(row.itemID) % #GT.LootWatch.reasons + 1
-                    GT.db.lootReasons[row.itemID] = nextReason
+                    local nextReason = GT.LootWatch.Reason(row.itemID, wishCharacter) % #GT.LootWatch.reasons + 1
+                    GT.LootWatch.WishList(wishCharacter).reasons[row.itemID] = nextReason
                     self.label:SetText(GT.LootWatch.reasons[nextReason])
                 end)
                 row.remove = Button(row, "X", 480, 15, 28, function() Remove(row.itemID) end)
                 row:EnableMouse(true)
                 row:SetScript("OnEnter", function(self)
-                    if self.link then GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetHyperlink(self.link); GameTooltip:Show() end
+                    if not self.link then return end
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    GameTooltip:SetHyperlink(self.link)
+                    GT.LootWatch.AddWishlistTooltip(self.itemID)
+                    GameTooltip:Show()
                 end)
                 row:SetScript("OnLeave", function() GameTooltip:Hide() end)
                 rows[i] = row
@@ -274,12 +375,12 @@ function GT.CreateSettings()
             local owned, status = GT.LootWatch.Ownership(id)
             row.itemID, row.link = id, link
             row.name:SetText(name); row.icon:SetTexture(icon or 134400)
-            row.reason.label:SetText(GT.LootWatch.reasons[GT.LootWatch.Reason(id)])
+            row.reason.label:SetText(GT.LootWatch.reasons[GT.LootWatch.Reason(id, wishCharacter)])
             local nameHeight = math.max(14, row.name:GetStringHeight())
             row.reason:ClearAllPoints()
             row.reason:SetPoint("TOPLEFT", 360, -(nameHeight + 12))
             row.meta:ClearAllPoints(); row.meta:SetPoint("TOPLEFT", 68, -(18 + nameHeight))
-            row.meta:SetText("ID " .. id .. "   /   " .. status)
+            row.meta:SetText("ID " .. id .. (wishCharacter == current and "   /   " .. status or ""))
             row.meta:SetTextColor(unpack(owned and { 0.40, 0.83, 0.69, 1 } or colors.muted))
             local height = math.max(64, nameHeight + 46)
             row:ClearAllPoints(); row:SetPoint("TOPLEFT", 0, -y); row:SetSize(530, height); row:Show()
@@ -301,7 +402,8 @@ function GT.CreateSettings()
     Button(options, "Reset defaults", 412, 450, 144, function()
         notice:SetText("Paste item links, IDs, or an exported wish list.")
         add:SetText("")
-        GT.db.lootReasons = {}
+        local wishes = GT.LootWatch.WishList(wishCharacter)
+        wishes.itemIDs, wishes.reasons = "", {}
         Reset("loot", lootChanged)
     end)
     page = pages[3]
@@ -310,7 +412,7 @@ function GT.CreateSettings()
     Checkbox(page, "bloodlustEnabled", "Enable Bloodlust announcements", 58)
     Rule(page, 0, 98, 556)
     Message(page, "bloodlustMessage", "Ready message", 124, "Leave blank to skip sending.")
-    Label(page, "Sends to your group chat, or to your own chat when solo.", 0, 220, nil, colors.muted)
+    Channel(page, "bloodlustChannel", 214)
     Button(page, "Preview alert", 0, 258, 135, function() GT.Bloodlust.Test(false) end)
     Button(page, "Send test", 145, 258, 112, function() GT.Bloodlust.Test(true) end)
     Button(page, "Reset defaults", 412, 258, 144, function() Reset("bloodlust", GT.Bloodlust.ResetPanel) end)
@@ -344,7 +446,7 @@ function GT.CreateSettings()
     local noDrops = Label(runContent, "No watched drops in this run.", 0, 27, nil, colors.muted)
     local historyHeading = Label(runContent, "Recent runs", 0, 0, "GameFontNormal")
     local noRuns = Label(runContent, "No completed keys recorded yet.", 0, 0, nil, colors.muted)
-    local inboxRows, historyRows = {}, {}
+    local inboxRows, historyRows, historyItems = {}, {}, {}
     local filters = CreateFrame("Frame", nil, runContent)
     filters:SetSize(530, 55)
     Label(filters, "Dungeon", 0, 0, nil, colors.muted)
@@ -363,9 +465,89 @@ function GT.CreateSettings()
         edit:SetScript("OnTextChanged", function() GT.RefreshRuns() end)
     end
 
+    local characterPicker = CreateFrame("Frame", nil, runContent)
+    characterPicker:SetSize(530, 32)
+    local characterName = Label(characterPicker, "", 42, 7, "GameFontHighlight", colors.text, 244)
+    local characterIndex = 1
+    local characters = {}
+    local season, seasons
+    local function SwitchCharacter(step)
+        if #characters < 2 then return end
+        characterIndex = (characterIndex - 1 + step) % #characters + 1
+        season = nil
+        GT.RefreshRuns()
+    end
+    local previousCharacter = Button(characterPicker, "<", 0, 0, 32, function() SwitchCharacter(-1) end)
+    local nextCharacter = Button(characterPicker, ">", 288, 0, 32, function() SwitchCharacter(1) end)
+    local seasonButton = Button(characterPicker, "", 332, 0, 186, function()
+        for i, choice in ipairs(seasons) do
+            if choice == season then season = seasons[i % #seasons + 1]; break end
+        end
+        GT.RefreshRuns()
+    end)
+    local chart, DrawChart = RatingChart(runContent)
+    local noRating = Label(runContent, "Rating history starts with newly recorded runs.", 0, 0, nil, colors.muted)
+
+    local noteDialog = CreateFrame("Frame", nil, runs, "BackdropTemplate")
+    noteDialog:SetSize(520, 132)
+    noteDialog:SetPoint("TOPLEFT", 12, -90)
+    noteDialog:SetFrameStrata("FULLSCREEN_DIALOG")
+    noteDialog:EnableMouse(true)
+    Paint(noteDialog, colors.background)
+    noteDialog:Hide()
+    local noteTitle = Label(noteDialog, "", 12, 12, "GameFontNormalLarge", colors.text, 490)
+    local noteEdit = Edit(noteDialog, 12, 44, 496)
+    local noteRun
+    local function SaveNote()
+        GT.LootWatch.SaveDungeonNote(noteRun.mapID, noteRun.name, noteEdit:GetText())
+        noteDialog:Hide()
+    end
+    local function OpenNote(run)
+        noteRun = run
+        noteTitle:SetText(run.name .. " notes")
+        noteEdit:SetText(GT.LootWatch.DungeonNote(run.mapID, run.name))
+        noteDialog:Show()
+        noteEdit:SetFocus()
+    end
+    noteEdit:SetScript("OnEnterPressed", SaveNote)
+    noteEdit:SetScript("OnEscapePressed", function() noteDialog:Hide() end)
+    Button(noteDialog, "Save note", 12, 88, 110, SaveNote, true)
+    Button(noteDialog, "Cancel", 132, 88, 90, function() noteDialog:Hide() end)
+
     local function Matches(text, query)
         local lower = strlower or string.lower
         return lower(text):find(query, 1, true) ~= nil
+    end
+
+    local function DropName(drop)
+        return type(drop) == "string" and drop or drop.name
+    end
+
+    local function TooltipOnHover(row)
+        row:EnableMouse(true)
+        row:SetScript("OnEnter", function(self)
+            local drop = self.drop
+            local link = type(drop) == "table" and drop.link
+            if not link then
+                local _, cachedLink = C_Item.GetItemInfo(DropName(drop))
+                link = cachedLink
+            end
+            if not link then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetHyperlink(link)
+            GT.LootWatch.AddWishlistTooltip(tonumber(link:match("item:(%d+)")))
+            GameTooltip:Show()
+        end)
+        local function HideTooltip(self)
+            if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+        end
+        row:SetScript("OnLeave", HideTooltip)
+        row:SetScript("OnHide", HideTooltip)
+    end
+
+    local function RunTime(seconds)
+        seconds = math.floor(seconds)
+        return ("%d:%02d"):format(math.floor(seconds / 60), seconds % 60)
     end
 
     function GT.RefreshRuns()
@@ -379,6 +561,7 @@ function GT.CreateSettings()
                 row = CreateFrame("Frame", nil, runContent)
                 row:SetSize(530, 38)
                 row.text = Label(row, "", 0, 3, nil, colors.text, 314)
+                TooltipOnHover(row)
                 row.status = Button(row, "", 322, 0, 92, function(self)
                     GT.LootWatch.AdvanceStatus(row.drop)
                     self.label:SetText(GT.LootWatch.statuses[row.drop.status])
@@ -391,51 +574,117 @@ function GT.CreateSettings()
             row.text:SetText(drop.name .. "\n" .. drop.recipient)
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", 0, -y)
+            row:SetHeight(math.max(38, row.text:GetStringHeight() + 8))
             row:Show()
-            y = y + math.max(38, row.text:GetStringHeight() + 8)
+            y = y + row:GetHeight()
         end
         for i = #drops + 1, #inboxRows do inboxRows[i]:Hide() end
         y = y + 24
         historyHeading:ClearAllPoints()
         historyHeading:SetPoint("TOPLEFT", 0, -y)
         y = y + 25
+        local selection = characters[characterIndex]
+        characters = GT.LootWatch.HistoryCharacters()
+        characterIndex = 1
+        for index, character in ipairs(characters) do
+            if character == selection then characterIndex = index; break end
+        end
+        selection = characters[characterIndex]
+        characterPicker:ClearAllPoints()
+        characterPicker:SetPoint("TOPLEFT", 0, -y)
+        characterName:SetText(selection == "" and "Older runs (character unknown)" or selection or "Character unavailable")
+        previousCharacter:SetEnabled(#characters > 1)
+        nextCharacter:SetEnabled(#characters > 1)
+        y = y + 41
+        seasons = GT.LootWatch.Seasons(selection)
+        local seasonExists
+        for _, choice in ipairs(seasons) do if choice == season then seasonExists = true; break end end
+        if not seasonExists then season = seasons[1] end
+        seasonButton.label:SetText(season and season > 0 and ("Season " .. season)
+            or season == 0 and "Season unknown" or "No seasons")
+        seasonButton:SetEnabled(#seasons > 1)
+
+        local history = GT.LootWatch.RunHistory(selection)
+        local points = GT.LootWatch.RatingPoints(history, season)
+        DrawChart(points)
+        noRating:SetShown(#points == 0)
+        if #points > 0 then
+            chart:ClearAllPoints()
+            chart:SetPoint("TOPLEFT", 0, -y)
+            y = y + 162
+        else
+            noRating:ClearAllPoints()
+            noRating:SetPoint("TOPLEFT", 0, -y)
+            y = y + 25
+        end
         filters:ClearAllPoints()
         filters:SetPoint("TOPLEFT", 0, -y)
         y = y + 60
-        local history = GT.db.runHistory
         noRuns:ClearAllPoints()
         noRuns:SetPoint("TOPLEFT", 0, -y)
         local lower = strlower or string.lower
         local dungeonQuery = lower(dungeonFilter:GetText()):match("^%s*(.-)%s*$")
         local itemQuery = lower(itemFilter:GetText()):match("^%s*(.-)%s*$")
-        local i = 0
+        local i, itemIndex = 0, 0
+        local displayedRecords = {}
         for _, run in ipairs(history) do
             local matchedItem = itemQuery == ""
             for _, item in ipairs(run.drops) do
-                if Matches(item, itemQuery) then matchedItem = true; break end
+                if Matches(DropName(item), itemQuery) then matchedItem = true; break end
             end
             local matchedOutcome = outcome == 1 or (outcome == 2 and run.onTime) or (outcome == 3 and not run.onTime)
-            if matchedItem and matchedOutcome and Matches(run.name, dungeonQuery) then
+            if (run.season or 0) == season and matchedItem and matchedOutcome and Matches(run.name, dungeonQuery) then
                 i = i + 1
-                local label = historyRows[i]
-                if not label then
-                    label = Label(runContent, "", 0, 0, "GameFontHighlight", colors.text, 510)
-                    historyRows[i] = label
+                local header = historyRows[i]
+                if not header then
+                    header = CreateFrame("Frame", nil, runContent)
+                    header:SetWidth(518)
+                    header.text = Label(header, "", 0, 0, "GameFontHighlight", colors.text, 421)
+                    Button(header, "Note", 430, 0, 88, function() OpenNote(header.run) end)
+                    historyRows[i] = header
                 end
-                local seconds = math.floor(run.time / 1000)
-                local summary = ("%s +%d   %d:%02d   %s"):format(run.name, run.level, math.floor(seconds / 60),
-                    seconds % 60, run.onTime and "Timed" or "Overtime")
-                local loot = #run.drops > 0 and table.concat(run.drops, ", ") or "No watched drops"
-                label:SetText(summary .. "\n" .. loot)
-                label:ClearAllPoints()
-                label:SetPoint("TOPLEFT", 0, -y)
-                label:Show()
-                y = y + label:GetStringHeight() + 12
+                header.run = run
+                local limit = run.timeLimit and run.timeLimit > 0 and RunTime(run.timeLimit) or "—"
+                local summary = ("%s +%d   %s / %s   %s"):format(run.name, run.level, RunTime(run.time / 1000),
+                    limit, run.onTime and "Timed" or "Overtime")
+                local dungeon = run.mapID or run.name
+                if not displayedRecords[dungeon] then
+                    displayedRecords[dungeon] = true
+                    local highest, timed, fastest = GT.LootWatch.DungeonRecord(history, season, run.mapID, run.name)
+                    local timedRecord = timed and ("+%d (%s)"):format(timed, RunTime(fastest / 1000)) or "—"
+                    summary = summary .. ("\nSeason best: +%d   •   Timed: %s"):format(highest, timedRecord)
+                end
+                header.text:SetText(#run.drops > 0 and summary or summary .. "\nNo watched drops")
+                header:ClearAllPoints()
+                header:SetPoint("TOPLEFT", 0, -y)
+                header:SetHeight(math.max(32, header.text:GetStringHeight() + 4))
+                header:Show()
+                y = y + header:GetHeight()
+                for _, drop in ipairs(run.drops) do
+                    itemIndex = itemIndex + 1
+                    local row = historyItems[itemIndex]
+                    if not row then
+                        row = CreateFrame("Frame", nil, runContent)
+                        row:SetWidth(500)
+                        row.text = Label(row, "", 0, 0, nil, colors.accent, 500)
+                        TooltipOnHover(row)
+                        historyItems[itemIndex] = row
+                    end
+                    row.drop = drop
+                    row.text:SetText(DropName(drop))
+                    row:ClearAllPoints()
+                    row:SetPoint("TOPLEFT", 12, -y)
+                    row:SetHeight(row.text:GetStringHeight() + 4)
+                    row:Show()
+                    y = y + row:GetHeight()
+                end
+                y = y + 8
             end
         end
         noRuns:SetText(#history == 0 and "No completed keys recorded yet." or "No runs match these filters.")
         noRuns:SetShown(i == 0)
         for index = i + 1, #historyRows do historyRows[index]:Hide() end
+        for index = itemIndex + 1, #historyItems do historyItems[index]:Hide() end
         runContent:SetHeight(math.max(520, y + 24))
         runScroll:SetVerticalScroll(math.min(runScroll:GetVerticalScroll(), math.max(0, y + 24 - 520)))
     end

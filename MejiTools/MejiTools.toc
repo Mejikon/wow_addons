@@ -1,9 +1,9 @@
 ## Interface: 120100
-## Title: GrakkTools
+## Title: MejiTools
 ## Notes: Group greetings, Bloodlust alerts, and a Mythic+ loot wish list.
 ## Author: Grakki
 ## Version: 2.0.0
-## SavedVariables: GrakkToolsDB
+## SavedVariables: MejiToolsDB
 
 Core.lua
 AutoGreet.lua
