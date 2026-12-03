@@ -8,11 +8,19 @@ GT.defaults = {
     greetChannel = "AUTO",
     bloodlustEnabled = true,
     bloodlustMessage = "Bloodlust Ready",
+    bloodlustPanel = true,
+    bloodlustPanelLocked = true,
+    bloodlustPanelMythicOnly = false,
     lootEnabled = true,
     lootSkipOwned = true,
     lootDelay = 3,
     lootItemIDs = "",
     lootMessage = "Hi! Do you need %item? I'd love to use it if you don't.",
+    lootOffSpecMessage = "Hi! If you don't need %item, could I use it for off-spec?",
+    lootTransmogMessage = "Hi! If you don't need %item, could I have it for transmog?",
+    thanksEnabled = true,
+    thanksMessage = "gg, thanks for the run :)",
+    thanksChannel = "AUTO",
 }
 
 GT.channels = { "AUTO", "PARTY", "RAID", "INSTANCE_CHAT", "SAY", "LOCAL" }
@@ -43,12 +51,23 @@ local function InitializeDB()
         db[key] = value
     end
     if not GT.channelLabels[db.greetChannel] then db.greetChannel = GT.defaults.greetChannel end
+    if not GT.channelLabels[db.thanksChannel] then db.thanksChannel = GT.defaults.thanksChannel end
     db.greetDelay = GT.NormalizeDelay(db.greetDelay, GT.defaults.greetDelay, 30)
     db.lootDelay = GT.NormalizeDelay(db.lootDelay, GT.defaults.lootDelay, 60)
     db.greetMessage = GT.SaveMessage(db.greetMessage)
     db.greetCyrillicMessage = GT.SaveMessage(db.greetCyrillicMessage)
     db.bloodlustMessage = GT.SaveMessage(db.bloodlustMessage)
     db.lootMessage = GT.SaveMessage(db.lootMessage)
+    db.lootOffSpecMessage = GT.SaveMessage(db.lootOffSpecMessage)
+    db.lootTransmogMessage = GT.SaveMessage(db.lootTransmogMessage)
+    db.thanksMessage = GT.SaveMessage(db.thanksMessage)
+    db.lootReasons = type(saved.lootReasons) == "table" and saved.lootReasons or {}
+    db.runHistory = type(saved.runHistory) == "table" and saved.runHistory or {}
+    local position = saved.bloodlustPanelPosition
+    if type(position) == "table" and type(position.x) == "number" and type(position.y) == "number"
+        and math.abs(position.x) < math.huge and math.abs(position.y) < math.huge then
+        db.bloodlustPanelPosition = position
+    end
     GrakkToolsDB, GT.db = db, db
 end
 

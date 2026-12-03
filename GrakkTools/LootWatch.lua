@@ -5,6 +5,10 @@ local frame = CreateFrame("Frame")
 local session
 local itemRequests = {}
 local WINDOW_SECONDS = 600
+Loot.HistoryLimit = 12
+Loot.reasons = { "Main spec", "Off-spec", "Transmog" }
+Loot.statuses = { "New", "Asked", "Passed", "Traded" }
+local templates = { "lootMessage", "lootOffSpecMessage", "lootTransmogMessage" }
 
 local function Public(value)
     return not (issecretvalue and issecretvalue(value))
@@ -46,6 +50,7 @@ local function CancelSession()
         for _, timer in pairs(session.pending) do timer:Cancel() end
     end
     session = nil
+    if GT.RefreshRuns then GT.RefreshRuns() end
 end
 
 function Loot.SettingsChanged()
@@ -89,15 +94,54 @@ local function LimitText(text, limit)
     return text:sub(1, finish)
 end
 
-function Loot.FormatMessage(itemName)
-    local text = GT.db.lootMessage:gsub("%%item", function() return itemName end)
+function Loot.Reason(itemID)
+    local reason = GT.db.lootReasons[itemID]
+    return Loot.reasons[reason] and reason or 1
+end
+
+function Loot.Import(text)
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    text = text:gsub("|Hitem:(%d+)[^|]*|h.-|h", " %1 ")
+    local ids = Loot.ParseIDs(GT.db.lootItemIDs)
+    if not ids then return nil, "The saved wish list is invalid." end
+    local tags, count = {}, 0
+    for token in text:gmatch("[^%s,;]+") do
+        local id, reason = token:match("^(%d+):([123])$")
+        id = tonumber(id or token:match("^%d+$"))
+        if not id or id < 1 or id > 2147483647 then
+            return nil, "Paste item links, IDs, or an exported wish list."
+        end
+        ids[id] = true
+        if reason then tags[id] = tonumber(reason) end
+        count = count + 1
+    end
+    if count == 0 then return nil, "Paste item links or IDs first." end
+    local values = {}
+    for id in pairs(ids) do values[#values + 1] = tostring(id) end
+    local _, normalized = Loot.ParseIDs(table.concat(values, ","))
+    GT.db.lootItemIDs = normalized
+    for id, reason in pairs(tags) do GT.db.lootReasons[id] = reason end
+    return true
+end
+
+function Loot.Export()
+    local _, normalized = Loot.ParseIDs(GT.db.lootItemIDs)
+    if not normalized then return "" end
+    return (normalized:gsub("%d+", function(id)
+        return id .. ":" .. Loot.Reason(tonumber(id))
+    end))
+end
+
+function Loot.FormatMessage(itemName, reason)
+    local text = GT.db[templates[reason] or templates[1]]:gsub("%%item", function() return itemName end)
     return LimitText(text:gsub("[\r\n|]", ""), 255)
 end
 
 function Loot.Test()
-    local message = Loot.FormatMessage("Example Trinket")
-    if message:find("%S") then GT.Print("[Loot whisper preview] " .. message)
-    else GT.Print("The whisper message is blank; no whisper will be sent.") end
+    for reason, label in ipairs(Loot.reasons) do
+        local message = Loot.FormatMessage("Example Trinket", reason)
+        GT.Print("[" .. label .. " preview] " .. (message:find("%S") and message or "(blank)"))
+    end
 end
 
 local function FullName(unit)
@@ -108,36 +152,62 @@ local function FullName(unit)
     return name .. "-" .. realm, name
 end
 
-local function BeginSession()
-    -- This event fires for completed keys, including overtime completions.
-    if session and GetTime() <= session.expires then return end
-    CancelSession()
-    local _, instanceType, _, _, _, _, _, instanceID = GetInstanceInfo()
-    if not Public(instanceType) or not Public(instanceID) or instanceType ~= "party" then return end
+local function ReadRoster()
     local roster = {}
     for i = 1, 4 do
         local unit = "party" .. i
         local guid = UnitGUID(unit)
         local full, short = FullName(unit)
         if Public(guid) and guid and full then
-            roster[#roster + 1] = { guid = guid, full = full, short = short }
+            roster[guid] = { guid = guid, full = full, short = short }
         end
     end
-    session = { expires = GetTime() + WINDOW_SECONDS, instanceID = instanceID,
-        roster = roster, sent = {}, pending = {} }
+    return roster
+end
+
+local function BeginSession()
+    local _, instanceType, _, _, _, _, _, instanceID = GetInstanceInfo()
+    if not Public(instanceType) or not Public(instanceID) or instanceType ~= "party" then return end
+    session = { instanceID = instanceID, roster = ReadRoster(), drops = {}, byKey = {}, pending = {} }
+end
+
+local function CompleteSession()
+    if not session then BeginSession() end
+    if not session or session.expires then return end
+    session.expires = GetTime() + WINDOW_SECONDS
+    for guid, player in pairs(ReadRoster()) do session.roster[guid] = player end
+    local info = C_ChallengeMode.GetChallengeCompletionInfo()
+    if info and info.level > 0 and not info.practiceRun then
+        local name = C_ChallengeMode.GetMapUIInfo(info.mapChallengeModeID)
+        local history = GT.db.runHistory
+        session.record = { name = name or ("Dungeon " .. info.mapChallengeModeID),
+            level = info.level, time = info.time, onTime = info.onTime, drops = {} }
+        for _, drop in ipairs(session.drops) do
+            session.record.drops[#session.record.drops + 1] = drop.name
+        end
+        table.insert(history, 1, session.record)
+        if #history > Loot.HistoryLimit then table.remove(history) end
+
+        local message = GT.db.thanksMessage
+        if GT.db.thanksEnabled and message:find("%S") then
+            local channel = GT.ResolveChannel(GT.db.thanksChannel)
+            local locked = C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
+            if not channel or locked or not pcall(C_ChatInfo.SendChatMessage, message, channel) then
+                GT.Print(message)
+            end
+        end
+    end
+    if GT.RefreshRuns then GT.RefreshRuns() end
 end
 
 local function Recipient(sender, guid)
     -- Use the completion roster even if a recipient leaves just after looting.
     if Public(guid) and guid and guid ~= "" then
-        for _, player in ipairs(session.roster) do
-            if player.guid == guid then return player end
-        end
-        return nil
+        return session.roster[guid]
     end
     if not Public(sender) or type(sender) ~= "string" or sender == "" then return end
     local match
-    for _, player in ipairs(session.roster) do
+    for _, player in pairs(session.roster) do
         if sender == player.full then return player end
         if sender == player.short then
             if match then return nil end -- Ambiguous names across realms.
@@ -147,9 +217,30 @@ local function Recipient(sender, guid)
     return match
 end
 
+function Loot.Inbox()
+    return session and session.drops or {}
+end
+
+function Loot.AdvanceStatus(drop)
+    if not session or session.byKey[drop.key] ~= drop then return end
+    drop.status = drop.status % #Loot.statuses + 1
+    local pending = session.pending[drop.key]
+    if pending and drop.status ~= 1 then pending:Cancel(); session.pending[drop.key] = nil end
+end
+
+function Loot.Whisper(drop)
+    if not session or session.byKey[drop.key] ~= drop then return end
+    local message = Loot.FormatMessage(drop.name, Loot.Reason(drop.id))
+    if not message:find("%S") then GT.Print("The whisper template is blank."); return end
+    -- Open an editable whisper addressed to the looter. The player sends it.
+    ChatFrameUtil.OpenChat((SLASH_WHISPER1 or "/w") .. " " .. drop.recipient .. " " .. message)
+    local pending = session.pending[drop.key]
+    if pending then pending:Cancel(); session.pending[drop.key] = nil end
+end
+
 local function OnLoot(text, sender, guid)
-    if not session or not GT.db.lootEnabled then return end
-    if GetTime() > session.expires then CancelSession(); return end
+    if not session then return end
+    if session.expires and GetTime() > session.expires then return end
     local _, instanceType, _, _, _, _, _, instanceID = GetInstanceInfo()
     if not Public(instanceID) or not Public(instanceType)
         or instanceID ~= session.instanceID or instanceType ~= "party" then
@@ -161,12 +252,19 @@ local function OnLoot(text, sender, guid)
     itemID = tonumber(itemID)
     local watched = Loot.ParseIDs(GT.db.lootItemIDs)
     if not itemID or not watched or not watched[itemID] then return end
-    if GT.db.lootSkipOwned and Loot.Ownership(itemID) ~= false then return end
     local recipient = Recipient(sender, guid)
     if not recipient then return end
     local key = recipient.guid .. ":" .. itemID
-    if session.sent[key] or session.pending[key] then return end
-    local message = Loot.FormatMessage(itemName)
+    if session.byKey[key] then return end
+    local drop = { key = key, id = itemID, name = itemName, recipient = recipient.full, status = 1 }
+    session.byKey[key] = drop
+    session.drops[#session.drops + 1] = drop
+    if session.record then session.record.drops[#session.record.drops + 1] = itemName end
+    if GT.RefreshRuns then GT.RefreshRuns() end
+
+    if not session.expires or not GT.db.lootEnabled then return end
+    if GT.db.lootSkipOwned and Loot.Ownership(itemID) ~= false then return end
+    local message = Loot.FormatMessage(itemName, Loot.Reason(itemID))
     if not message:find("%S") then return end
     local queuedSession = session
     local function Send()
@@ -178,9 +276,9 @@ local function OnLoot(text, sender, guid)
             or not Public(kind) or not Public(currentInstance)
             or kind ~= "party" or currentInstance ~= session.instanceID then return end
         if GT.db.lootSkipOwned and Loot.Ownership(itemID) ~= false then return end
-        local latestMessage = Loot.FormatMessage(itemName)
+        local latestMessage = Loot.FormatMessage(itemName, Loot.Reason(itemID))
         if not latestMessage:find("%S") then return end
-        session.sent[key] = true
+        if C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return end
         local ok = pcall(C_ChatInfo.SendChatMessage, latestMessage, "WHISPER", nil, recipient.full)
         if not ok then GT.Print("Could not send loot whisper to " .. recipient.full .. ".") end
     end
@@ -190,7 +288,7 @@ end
 
 function Loot.Initialize()
     for _, event in ipairs({ "CHALLENGE_MODE_COMPLETED", "CHALLENGE_MODE_START",
-        "CHALLENGE_MODE_RESET", "PLAYER_LEAVING_WORLD", "CHAT_MSG_LOOT",
+        "CHALLENGE_MODE_RESET", "PLAYER_LEAVING_WORLD", "PLAYER_ENTERING_WORLD", "CHAT_MSG_LOOT",
         "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "ITEM_DATA_LOAD_RESULT" }) do
         frame:RegisterEvent(event)
     end
@@ -198,7 +296,12 @@ end
 
 frame:SetScript("OnEvent", function(_, event, ...)
     if event == "CHALLENGE_MODE_COMPLETED" then
+        CompleteSession()
+    elseif event == "CHALLENGE_MODE_START" then
+        CancelSession()
         BeginSession()
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        if not session and C_ChallengeMode.IsChallengeModeActive() then BeginSession() end
     elseif event == "CHAT_MSG_LOOT" then
         local text, sender = ...
         OnLoot(text, sender, select(12, ...))
