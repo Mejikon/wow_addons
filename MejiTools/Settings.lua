@@ -103,14 +103,40 @@ local function Delay(parent, key, y, maximum, changed)
     refreshers[#refreshers + 1] = function() edit:SetText(tostring(GT.db[key])) end
     Label(parent, "0-" .. maximum .. " seconds. Applies to newly queued messages.", 0, y + 35, nil, colors.muted)
 end
+local function ChoiceIndex(choices, selected)
+    for index, choice in ipairs(choices) do
+        if choice == selected then return index end
+    end
+end
+
+local function CycleChoice(choices, selected, step)
+    local index = ChoiceIndex(choices, selected)
+    if not index then return choices[1] end
+    return choices[(index - 1 + (step or 1)) % #choices + 1]
+end
+
+local function PlaceRow(row, y, height, x)
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", x or 0, -y)
+    row:SetHeight(height)
+    row:Show()
+    return y + height
+end
+
+local function HideUnusedRows(rows, used)
+    for index = used + 1, #rows do rows[index]:Hide() end
+end
+
+local function SizeScrollContent(scroll, content, viewportHeight, usedHeight)
+    content:SetHeight(math.max(viewportHeight, usedHeight))
+    scroll:SetVerticalScroll(math.min(scroll:GetVerticalScroll(), math.max(0, usedHeight - viewportHeight)))
+end
+
 local function Channel(parent, key, y, changed)
     Label(parent, "Chat destination", 0, y + 9, "GameFontHighlight")
-    local button
-    button = Button(parent, "", 244, y, 312, function()
-        local index = 1
-        for i, value in ipairs(GT.channels) do if value == GT.db[key] then index = i; break end end
-        GT.db[key] = GT.channels[index % #GT.channels + 1]
-        button.label:SetText(GT.channelLabels[GT.db[key]])
+    local button = Button(parent, "", 244, y, 312, function(self)
+        GT.db[key] = CycleChoice(GT.channels, GT.db[key])
+        self.label:SetText(GT.channelLabels[GT.db[key]])
         if changed then changed() end
     end)
     refreshers[#refreshers + 1] = function() button.label:SetText(GT.channelLabels[GT.db[key]]) end
@@ -285,10 +311,7 @@ function GT.CreateSettings()
     end)
     local wishCharacter
     local wishPicker = Button(list, "", 138, 50, 418, function()
-        local choices = GT.LootWatch.WishlistCharacters()
-        for i, character in ipairs(choices) do
-            if character == wishCharacter then wishCharacter = choices[i % #choices + 1]; break end
-        end
+        wishCharacter = CycleChoice(GT.LootWatch.WishlistCharacters(), wishCharacter)
         GT.RefreshLootList()
     end)
     Label(list, "Character", 0, 59, "GameFontHighlight")
@@ -349,6 +372,7 @@ function GT.CreateSettings()
             local row = rows[i]
             if not row then
                 row = CreateFrame("Frame", nil, content, "BackdropTemplate")
+                row:SetWidth(530)
                 Paint(row, colors.panel)
                 row.icon = row:CreateTexture(nil, "ARTWORK")
                 row.icon:SetPoint("LEFT", 12, 0)
@@ -384,13 +408,10 @@ function GT.CreateSettings()
             row.meta:ClearAllPoints(); row.meta:SetPoint("TOPLEFT", 68, -(18 + nameHeight))
             row.meta:SetText("ID " .. id .. (wishCharacter == current and "   /   " .. status or ""))
             row.meta:SetTextColor(unpack(owned and { 0.40, 0.83, 0.69, 1 } or colors.muted))
-            local height = math.max(64, nameHeight + 46)
-            row:ClearAllPoints(); row:SetPoint("TOPLEFT", 0, -y); row:SetSize(530, height); row:Show()
-            y = y + height + 6
+            y = PlaceRow(row, y, math.max(64, nameHeight + 46)) + 6
         end
-        for i = #ordered + 1, #rows do rows[i]:Hide() end
-        content:SetHeight(math.max(listHeight, y))
-        scroll:SetVerticalScroll(math.min(scroll:GetVerticalScroll(), math.max(0, y - listHeight)))
+        HideUnusedRows(rows, #ordered)
+        SizeScrollContent(scroll, content, listHeight, y)
     end
     refreshers[#refreshers + 1] = GT.RefreshLootList
     Checkbox(options, "lootEnabled", "Enable automatic loot whispers", 52, lootChanged)
@@ -458,10 +479,10 @@ function GT.CreateSettings()
     local dungeonFilter = Edit(filters, 0, 17, 176)
     local itemFilter = Edit(filters, 188, 17, 176)
     local outcomes = { "All results", "Timed", "Overtime" }
-    local outcome = 1
-    Button(filters, outcomes[outcome], 376, 17, 142, function(self)
-        outcome = outcome % #outcomes + 1
-        self.label:SetText(outcomes[outcome])
+    local outcome = outcomes[1]
+    Button(filters, outcome, 376, 17, 142, function(self)
+        outcome = CycleChoice(outcomes, outcome)
+        self.label:SetText(outcome)
         GT.RefreshRuns()
     end)
     for _, edit in ipairs({ dungeonFilter, itemFilter }) do
@@ -471,21 +492,19 @@ function GT.CreateSettings()
     local characterPicker = CreateFrame("Frame", nil, runContent)
     characterPicker:SetSize(530, 32)
     local characterName = Label(characterPicker, "", 42, 7, "GameFontHighlight", colors.text, 244)
-    local characterIndex = 1
+    local selection
     local characters = {}
     local season, seasons
     local function SwitchCharacter(step)
         if #characters < 2 then return end
-        characterIndex = (characterIndex - 1 + step) % #characters + 1
+        selection = CycleChoice(characters, selection, step)
         season = nil
         GT.RefreshRuns()
     end
     local previousCharacter = Button(characterPicker, "<", 0, 0, 32, function() SwitchCharacter(-1) end)
     local nextCharacter = Button(characterPicker, ">", 288, 0, 32, function() SwitchCharacter(1) end)
     local seasonButton = Button(characterPicker, "", 332, 0, 186, function()
-        for i, choice in ipairs(seasons) do
-            if choice == season then season = seasons[i % #seasons + 1]; break end
-        end
+        season = CycleChoice(seasons, season)
         GT.RefreshRuns()
     end)
     local chart, DrawChart = RatingChart(runContent)
@@ -562,7 +581,7 @@ function GT.CreateSettings()
             local row = inboxRows[i]
             if not row then
                 row = CreateFrame("Frame", nil, runContent)
-                row:SetSize(530, 38)
+                row:SetWidth(530)
                 row.text = Label(row, "", 0, 3, nil, colors.text, 314)
                 TooltipOnHover(row)
                 row.status = Button(row, "", 322, 0, 92, function(self)
@@ -575,24 +594,15 @@ function GT.CreateSettings()
             row.drop = drop
             row.status.label:SetText(GT.LootWatch.statuses[drop.status])
             row.text:SetText(drop.name .. "\n" .. drop.recipient)
-            row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", 0, -y)
-            row:SetHeight(math.max(38, row.text:GetStringHeight() + 8))
-            row:Show()
-            y = y + row:GetHeight()
+            y = PlaceRow(row, y, math.max(38, row.text:GetStringHeight() + 8))
         end
-        for i = #drops + 1, #inboxRows do inboxRows[i]:Hide() end
+        HideUnusedRows(inboxRows, #drops)
         y = y + 24
         historyHeading:ClearAllPoints()
         historyHeading:SetPoint("TOPLEFT", 0, -y)
         y = y + 25
-        local selection = characters[characterIndex]
         characters = GT.LootWatch.HistoryCharacters()
-        characterIndex = 1
-        for index, character in ipairs(characters) do
-            if character == selection then characterIndex = index; break end
-        end
-        selection = characters[characterIndex]
+        if not ChoiceIndex(characters, selection) then selection = characters[1] end
         characterPicker:ClearAllPoints()
         characterPicker:SetPoint("TOPLEFT", 0, -y)
         characterName:SetText(selection == "" and "Older runs (character unknown)" or selection or "Character unavailable")
@@ -600,9 +610,7 @@ function GT.CreateSettings()
         nextCharacter:SetEnabled(#characters > 1)
         y = y + 41
         seasons = GT.LootWatch.Seasons(selection)
-        local seasonExists
-        for _, choice in ipairs(seasons) do if choice == season then seasonExists = true; break end end
-        if not seasonExists then season = seasons[1] end
+        if not ChoiceIndex(seasons, season) then season = seasons[1] end
         seasonButton.label:SetText(season and season > 0 and ("Season " .. season)
             or season == 0 and "Season unknown" or "No seasons")
         seasonButton:SetEnabled(#seasons > 1)
@@ -635,7 +643,7 @@ function GT.CreateSettings()
             for _, item in ipairs(run.drops) do
                 if Matches(DropName(item), itemQuery) then matchedItem = true; break end
             end
-            local matchedOutcome = outcome == 1 or (outcome == 2 and run.onTime) or (outcome == 3 and not run.onTime)
+            local matchedOutcome = outcome == "All results" or outcome == (run.onTime and "Timed" or "Overtime")
             if (run.season or 0) == season and matchedItem and matchedOutcome and Matches(run.name, dungeonQuery) then
                 i = i + 1
                 local header = historyRows[i]
@@ -658,11 +666,7 @@ function GT.CreateSettings()
                     summary = summary .. ("\nSeason best: +%d   •   Timed: %s"):format(highest, timedRecord)
                 end
                 header.text:SetText(#run.drops > 0 and summary or summary .. "\nNo watched drops")
-                header:ClearAllPoints()
-                header:SetPoint("TOPLEFT", 0, -y)
-                header:SetHeight(math.max(32, header.text:GetStringHeight() + 4))
-                header:Show()
-                y = y + header:GetHeight()
+                y = PlaceRow(header, y, math.max(32, header.text:GetStringHeight() + 4))
                 for _, drop in ipairs(run.drops) do
                     itemIndex = itemIndex + 1
                     local row = historyItems[itemIndex]
@@ -675,21 +679,16 @@ function GT.CreateSettings()
                     end
                     row.drop = drop
                     row.text:SetText(DropName(drop))
-                    row:ClearAllPoints()
-                    row:SetPoint("TOPLEFT", 12, -y)
-                    row:SetHeight(row.text:GetStringHeight() + 4)
-                    row:Show()
-                    y = y + row:GetHeight()
+                    y = PlaceRow(row, y, row.text:GetStringHeight() + 4, 12)
                 end
                 y = y + 8
             end
         end
         noRuns:SetText(#history == 0 and "No completed keys recorded yet." or "No runs match these filters.")
         noRuns:SetShown(i == 0)
-        for index = i + 1, #historyRows do historyRows[index]:Hide() end
-        for index = itemIndex + 1, #historyItems do historyItems[index]:Hide() end
-        runContent:SetHeight(math.max(520, y + 24))
-        runScroll:SetVerticalScroll(math.min(runScroll:GetVerticalScroll(), math.max(0, y + 24 - 520)))
+        HideUnusedRows(historyRows, i)
+        HideUnusedRows(historyItems, itemIndex)
+        SizeScrollContent(runScroll, runContent, 520, y + 24)
     end
     refreshers[#refreshers + 1] = GT.RefreshRuns
 

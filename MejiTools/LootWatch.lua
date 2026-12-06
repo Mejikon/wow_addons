@@ -327,12 +327,8 @@ local function RecordDrop(record, drop)
 end
 
 local function SendThanks()
-    local message = GT.db.thanksMessage
-    if not GT.db.thanksEnabled or not message:find("%S") then return end
-    local channel = GT.ResolveChannel(GT.db.thanksChannel)
-    local locked = C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
-    if not channel or locked or not pcall(C_ChatInfo.SendChatMessage, message, channel) then
-        GT.Print(message)
+    if GT.db.thanksEnabled then
+        GT.SendGroupMessage(GT.db.thanksMessage, GT.ResolveChannel(GT.db.thanksChannel))
     end
 end
 
@@ -458,7 +454,7 @@ local function OnLoot(text, sender, guid)
         if GT.db.lootSkipOwned and Loot.Ownership(itemID) ~= false then return end
         local latestMessage = Loot.FormatMessage(itemName, Loot.Reason(itemID))
         if not latestMessage:find("%S") then return end
-        if C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return end
+        if GT.ChatLocked() then return end
         local ok = pcall(C_ChatInfo.SendChatMessage, latestMessage, "WHISPER", nil, recipient.full)
         if not ok then GT.Print("Could not send loot whisper to " .. recipient.full .. ".") end
     end

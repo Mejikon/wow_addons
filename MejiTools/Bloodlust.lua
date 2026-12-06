@@ -42,21 +42,14 @@ local function ReadLockout(now)
     return latest
 end
 
-local function Announce(message, channel)
-    local locked = C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
-    if channel and not locked and pcall(C_ChatInfo.SendChatMessage, message, channel) then return end
-    GT.Print(message)
-end
-
 function Bloodlust.Test(send)
     local message = GT.db.bloodlustMessage
     if not message:find("%S") then GT.Print("The Bloodlust message is blank."); return end
     local channel = GT.ResolveChannel(GT.db.bloodlustChannel)
-    local locked = C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
     if send then
-        Announce("[Bloodlust test] " .. message, channel)
+        GT.SendGroupMessage("[Bloodlust test] " .. message, channel)
     else
-        local destination = not locked and channel and GT.channelLabels[channel] or "Only me"
+        local destination = not GT.ChatLocked() and channel and GT.channelLabels[channel] or "Only me"
         GT.Print("[Bloodlust preview • " .. destination .. "] " .. message)
     end
 end
@@ -83,9 +76,7 @@ local function Check()
     end
     if not expired or not GT.db.bloodlustEnabled then return end
 
-    local message = GT.db.bloodlustMessage
-    if not message:find("%S") then return end
-    Announce(message, GT.ResolveChannel(GT.db.bloodlustChannel))
+    GT.SendGroupMessage(GT.db.bloodlustMessage, GT.ResolveChannel(GT.db.bloodlustChannel))
 end
 
 function Bloodlust.RefreshPanel()

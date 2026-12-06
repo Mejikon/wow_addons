@@ -106,6 +106,17 @@ function GT.ResolveChannel(channel)
     end
 end
 
+function GT.ChatLocked()
+    return C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
+end
+
+function GT.SendGroupMessage(message, channel, fallbackLabels)
+    if not message:find("%S") then return end
+    if channel and not GT.ChatLocked() and pcall(C_ChatInfo.SendChatMessage, message, channel) then return end
+    local prefix = fallbackLabels and (channel and "[Chat unavailable] " or "[Only me] ") or ""
+    GT.Print(prefix .. message)
+end
+
 local function InviteAllowed(name, nativeRealm, guid)
     if not GT.db.qolFilterInvites then return true end
     if guid and not (issecretvalue and issecretvalue(guid)) and guid ~= "" then

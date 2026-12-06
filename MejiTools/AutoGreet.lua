@@ -30,13 +30,6 @@ local function HasCyrillicPartyMember()
     return false
 end
 
-local function Send(message, channel)
-    if not message:find("%S") then return end
-    if not channel then GT.Print("[Only me] " .. message); return end
-    local ok = pcall(C_ChatInfo.SendChatMessage, message, channel)
-    if not ok then GT.Print("[Chat unavailable] " .. message) end
-end
-
 local function Schedule()
     if not eligible or pending or not GT.db.greetEnabled then return end
     if not IsInGroup() or GetNumGroupMembers() < 2 then return end
@@ -48,10 +41,10 @@ local function Schedule()
             or GetNumGroupMembers() < 2 then return end
         eligible = false
         local channel = GT.ResolveChannel(GT.db.greetChannel)
-        if GT.db.greetRegularEnabled then Send(GT.db.greetMessage, channel) end
+        if GT.db.greetRegularEnabled then GT.SendGroupMessage(GT.db.greetMessage, channel, true) end
         local extra = GT.db.greetCyrillicMessage
         if GT.db.greetCyrillicEnabled and extra:find("%S") and not IsInRaid() and HasCyrillicPartyMember() then
-            Send(extra, channel)
+            GT.SendGroupMessage(extra, channel, true)
         end
     end)
 end
