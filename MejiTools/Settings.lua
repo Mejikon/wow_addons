@@ -723,6 +723,20 @@ function GT.CreateSettings()
     Rule(qol, 0, 434, 556)
     Checkbox(qol, "qolAutoAcceptRoleChecks", "Automatically confirm role checks", 456)
     Label(qol, "Confirms the roles already selected in the Group Finder.", 27, 489, nil, colors.muted)
+    Checkbox(qol, "qolSelfMarkerEnabled", "Automatically mark my character", 522, GT.RefreshSelfMarker)
+    local markers = { 1, 2, 3, 4, 5, 6, 7, 8 }
+    local markerNames = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
+    local function UpdateMarkerLabel(button)
+        local marker = GT.db.qolSelfMarker
+        local name = _G["RAID_TARGET_" .. marker] or markerNames[marker]
+        button.label:SetText(("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_%d:14|t %s"):format(marker, name))
+    end
+    local markerButton = Button(qol, "", 410, 520, 146, function(self)
+        GT.db.qolSelfMarker = CycleChoice(markers, GT.db.qolSelfMarker)
+        UpdateMarkerLabel(self)
+        GT.RefreshSelfMarker()
+    end)
+    refreshers[#refreshers + 1] = function() UpdateMarkerLabel(markerButton) end
 
     window:SetScript("OnShow", Refresh)
     window:Hide()
