@@ -1,5 +1,6 @@
 ## Interface: 120100
 ## Title: MejiTools
+## IconTexture: Interface\AddOns\MejiTools\Icon
 ## Notes: Group greetings, Bloodlust alerts, and a Mythic+ loot wish list.
 ## Author: Grakki
 ## Version: 2.0.0

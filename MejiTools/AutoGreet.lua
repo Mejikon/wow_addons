@@ -48,9 +48,9 @@ local function Schedule()
             or GetNumGroupMembers() < 2 then return end
         eligible = false
         local channel = GT.ResolveChannel(GT.db.greetChannel)
-        Send(GT.db.greetMessage, channel)
+        if GT.db.greetRegularEnabled then Send(GT.db.greetMessage, channel) end
         local extra = GT.db.greetCyrillicMessage
-        if extra:find("%S") and not IsInRaid() and HasCyrillicPartyMember() then
+        if GT.db.greetCyrillicEnabled and extra:find("%S") and not IsInRaid() and HasCyrillicPartyMember() then
             Send(extra, channel)
         end
     end)
