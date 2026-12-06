@@ -89,7 +89,15 @@ function Loot.RetryItems()
     if GT.RefreshLootList then GT.RefreshLootList() end
 end
 
+local function CancelThanks()
+    if session and session.thanksTimer then
+        session.thanksTimer:Cancel()
+        session.thanksTimer = nil
+    end
+end
+
 local function CancelSession()
+    CancelThanks()
     if session then
         for _, timer in pairs(session.pending) do timer:Cancel() end
     end
@@ -318,6 +326,16 @@ local function RecordDrop(record, drop)
     record.drops[#record.drops + 1] = { name = drop.name, link = drop.link }
 end
 
+local function SendThanks()
+    local message = GT.db.thanksMessage
+    if not GT.db.thanksEnabled or not message:find("%S") then return end
+    local channel = GT.ResolveChannel(GT.db.thanksChannel)
+    local locked = C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
+    if not channel or locked or not pcall(C_ChatInfo.SendChatMessage, message, channel) then
+        GT.Print(message)
+    end
+end
+
 local function CompleteSession()
     if not session then BeginSession() end
     if not session or session.expires then return end
@@ -344,12 +362,16 @@ local function CompleteSession()
             GT.Print(("Personal record: %s +%d"):format(session.record.name, info.level))
         end
 
-        local message = GT.db.thanksMessage
-        if GT.db.thanksEnabled and message:find("%S") then
-            local channel = GT.ResolveChannel(GT.db.thanksChannel)
-            local locked = C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
-            if not channel or locked or not pcall(C_ChatInfo.SendChatMessage, message, channel) then
-                GT.Print(message)
+        if GT.db.thanksEnabled and GT.db.thanksMessage:find("%S") then
+            if GT.db.thanksDelay == 0 then
+                SendThanks()
+            else
+                local completedSession = session
+                completedSession.thanksTimer = C_Timer.NewTimer(GT.db.thanksDelay, function()
+                    if session ~= completedSession or not completedSession.thanksTimer then return end
+                    completedSession.thanksTimer = nil
+                    SendThanks()
+                end)
             end
         end
     end
@@ -446,7 +468,7 @@ end
 
 function Loot.Initialize()
     for _, event in ipairs({ "CHALLENGE_MODE_COMPLETED", "CHALLENGE_MODE_START",
-        "CHALLENGE_MODE_RESET", "PLAYER_LEAVING_WORLD", "PLAYER_ENTERING_WORLD", "CHAT_MSG_LOOT",
+        "CHALLENGE_MODE_RESET", "GROUP_LEFT", "PLAYER_LEAVING_WORLD", "PLAYER_ENTERING_WORLD", "CHAT_MSG_LOOT",
         "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "ITEM_DATA_LOAD_RESULT" }) do
         frame:RegisterEvent(event)
     end
@@ -455,6 +477,8 @@ end
 frame:SetScript("OnEvent", function(_, event, ...)
     if event == "CHALLENGE_MODE_COMPLETED" then
         CompleteSession()
+    elseif event == "GROUP_LEFT" then
+        CancelThanks()
     elseif event == "CHALLENGE_MODE_START" then
         CancelSession()
         BeginSession()

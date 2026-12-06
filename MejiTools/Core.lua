@@ -8,6 +8,7 @@ GT.defaults = {
     qolInviteAllowlist = "",
     qolAutoAcceptQuests = false,
     qolAutoTurnInQuests = false,
+    qolAutoAcceptRoleChecks = false,
     greetEnabled = true,
     greetRegularEnabled = true,
     greetCyrillicEnabled = true,
@@ -31,6 +32,7 @@ GT.defaults = {
     thanksEnabled = true,
     thanksMessage = "gg, thanks for the run :)",
     thanksChannel = "AUTO",
+    thanksDelay = 0,
 }
 
 GT.channels = { "AUTO", "PARTY", "RAID", "INSTANCE_CHAT", "SAY", "LOCAL" }
@@ -67,6 +69,7 @@ local function InitializeDB()
     if not GT.channelLabels[db.bloodlustChannel] then db.bloodlustChannel = GT.defaults.bloodlustChannel end
     db.greetDelay = GT.NormalizeDelay(db.greetDelay, GT.defaults.greetDelay, 30)
     db.lootDelay = GT.NormalizeDelay(db.lootDelay, GT.defaults.lootDelay, 60)
+    db.thanksDelay = GT.NormalizeDelay(db.thanksDelay, GT.defaults.thanksDelay, 60)
     db.greetMessage = GT.SaveMessage(db.greetMessage)
     db.greetCyrillicMessage = GT.SaveMessage(db.greetCyrillicMessage)
     db.bloodlustMessage = GT.SaveMessage(db.bloodlustMessage)
@@ -176,11 +179,23 @@ frame:SetScript("OnEvent", function(self, event, ...)
         if GT.db.qolAutoAcceptInvites and InviteAllowed(inviter, nativeRealm, guid) then AcceptGroup() end
         return
     end
+    if event == "LFG_ROLE_CHECK_SHOW" then
+        if GT.db.qolAutoAcceptRoleChecks then
+            -- Let Blizzard populate and validate the selected roles before confirming.
+            C_Timer.After(0, function()
+                if GT.db.qolAutoAcceptRoleChecks and LFDRoleCheckPopup and LFDRoleCheckPopup:IsShown()
+                    and LFDRoleCheckPopupAcceptButton and LFDRoleCheckPopupAcceptButton:IsEnabled() then
+                    LFDRoleCheckPopupAccept_OnClick()
+                end
+            end)
+        end
+        return
+    end
     if event ~= "ADDON_LOADED" then HandleQuest(event); return end
     if (...) ~= addonName then return end
     self:UnregisterEvent("ADDON_LOADED")
     InitializeDB()
-    for _, name in ipairs({ "PARTY_INVITE_REQUEST", "GOSSIP_SHOW", "QUEST_GREETING",
+    for _, name in ipairs({ "PARTY_INVITE_REQUEST", "LFG_ROLE_CHECK_SHOW", "GOSSIP_SHOW", "QUEST_GREETING",
         "QUEST_DETAIL", "QUEST_PROGRESS", "QUEST_COMPLETE" }) do
         self:RegisterEvent(name)
     end
