@@ -1,6 +1,13 @@
 local addonName, GT = ...
 
 GT.defaults = {
+    qolAutoAcceptInvites = false,
+    qolFilterInvites = false,
+    qolInviteFriends = true,
+    qolInviteGuild = true,
+    qolInviteAllowlist = "",
+    qolAutoAcceptQuests = false,
+    qolAutoTurnInQuests = false,
     greetEnabled = true,
     greetMessage = "hello :)",
     greetCyrillicMessage = "privet :)",
@@ -10,7 +17,7 @@ GT.defaults = {
     bloodlustMessage = "Bloodlust Ready",
     bloodlustChannel = "AUTO",
     bloodlustPanel = true,
-    bloodlustPanelLocked = true,
+    bloodlustPanelLocked = false,
     bloodlustPanelMythicOnly = false,
     lootEnabled = true,
     lootSkipOwned = true,
@@ -94,12 +101,87 @@ function GT.ResolveChannel(channel)
     end
 end
 
+local function InviteAllowed(name, nativeRealm, guid)
+    if not GT.db.qolFilterInvites then return true end
+    if guid and not (issecretvalue and issecretvalue(guid)) and guid ~= "" then
+        if GT.db.qolInviteFriends then
+            if C_FriendList.IsFriend(guid) then return true end
+            for i = 1, BNGetNumFriends() do
+                for j = 1, C_BattleNet.GetFriendNumGameAccounts(i) do
+                    local account = C_BattleNet.GetFriendGameAccountInfo(i, j)
+                    local playerGUID = account and account.playerGuid
+                    if not (issecretvalue and issecretvalue(playerGUID)) and playerGUID == guid then return true end
+                end
+            end
+        end
+        if GT.db.qolInviteGuild and IsInGuild() then
+            for i = 1, GetNumGuildMembers() do
+                local memberGUID = select(17, GetGuildRosterInfo(i))
+                if not (issecretvalue and issecretvalue(memberGUID)) and memberGUID == guid then return true end
+            end
+        end
+    end
+    if (issecretvalue and issecretvalue(name)) or type(name) ~= "string" then return false end
+    local lower = strlower or string.lower
+    local fullName = name
+    if nativeRealm and not name:find("-", 1, true) then
+        fullName = name .. "-" .. GetNormalizedRealmName()
+    end
+    for entry in GT.db.qolInviteAllowlist:gmatch("[^,;\n]+") do
+        local normalized = lower(entry:gsub("%s+", ""))
+        if (nativeRealm or name:find("-", 1, true)) and normalized == lower(fullName)
+            or (nativeRealm and normalized == lower(name:match("^[^-]+"))) then return true end
+    end
+    return false
+end
+
+local function HandleQuest(event)
+    local accept, turnIn = GT.db.qolAutoAcceptQuests, GT.db.qolAutoTurnInQuests
+    if (not accept and not turnIn) or IsShiftKeyDown() then return end
+    if event == "GOSSIP_SHOW" then
+        if turnIn then
+            for _, quest in ipairs(C_GossipInfo.GetActiveQuests()) do
+                if quest.isComplete then C_GossipInfo.SelectActiveQuest(quest.questID); return end
+            end
+        end
+        if accept then
+            local quest = C_GossipInfo.GetAvailableQuests()[1]
+            if quest then C_GossipInfo.SelectAvailableQuest(quest.questID) end
+        end
+    elseif event == "QUEST_GREETING" then
+        if turnIn then
+            for index = 1, GetNumActiveQuests() do
+                local _, complete = GetActiveTitle(index)
+                if complete then SelectActiveQuest(index); return end
+            end
+        end
+        if accept and GetNumAvailableQuests() > 0 then SelectAvailableQuest(1) end
+    elseif event == "QUEST_DETAIL" and accept then
+        AcceptQuest()
+    elseif event == "QUEST_PROGRESS" and turnIn and IsQuestCompletable() then
+        CompleteQuest()
+    elseif event == "QUEST_COMPLETE" and turnIn then
+        local choices = GetNumQuestChoices()
+        if choices <= 1 then GetQuestReward(choices) end
+    end
+end
+
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
-frame:SetScript("OnEvent", function(self, _, loadedAddon)
-    if loadedAddon ~= addonName then return end
+frame:SetScript("OnEvent", function(self, event, ...)
+    if event == "PARTY_INVITE_REQUEST" then
+        local inviter, _, _, _, nativeRealm, _, _, guid = ...
+        if GT.db.qolAutoAcceptInvites and InviteAllowed(inviter, nativeRealm, guid) then AcceptGroup() end
+        return
+    end
+    if event ~= "ADDON_LOADED" then HandleQuest(event); return end
+    if (...) ~= addonName then return end
     self:UnregisterEvent("ADDON_LOADED")
     InitializeDB()
+    for _, name in ipairs({ "PARTY_INVITE_REQUEST", "GOSSIP_SHOW", "QUEST_GREETING",
+        "QUEST_DETAIL", "QUEST_PROGRESS", "QUEST_COMPLETE" }) do
+        self:RegisterEvent(name)
+    end
     GT.AutoGreet.Initialize()
     GT.LootWatch.Initialize()
     GT.Bloodlust.Initialize()

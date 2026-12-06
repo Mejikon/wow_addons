@@ -242,12 +242,12 @@ function GT.CreateSettings()
     end
 
     Rule(window, 32, 122, 556)
-    for i, title in ipairs({ "AutoGreet", "Loot Watch", "Bloodlust", "Mythic+ Runs" }) do
+    for i, title in ipairs({ "AutoGreet", "Loot Watch", "Bloodlust", "Mythic+ Runs", "Quality of Life" }) do
         local page = CreateFrame("Frame", nil, window)
         page:SetPoint("TOPLEFT", 32, -146)
         page:SetSize(556, 570)
         pages[i] = page
-        navigation[i] = Button(window, title, 32 + (i - 1) * 144, 78, 136, function() Select(i) end)
+        navigation[i] = Button(window, title, 32 + (i - 1) * 112, 78, 108, function() Select(i) end)
     end
 
     local greetChanged = GT.AutoGreet.SettingsChanged
@@ -420,6 +420,7 @@ function GT.CreateSettings()
     Checkbox(page, "bloodlustPanelLocked", "Lock panel position", 352, GT.Bloodlust.RefreshPanel)
     Checkbox(page, "bloodlustPanelMythicOnly", "Show panel only during an active Mythic+ key", 386, GT.Bloodlust.RefreshPanel)
     Button(page, "Reset position", 0, 426, 135, GT.Bloodlust.ResetPanel)
+    Label(page, "Drag the unlocked panel with the left mouse button.", 0, 472, nil, colors.muted)
 
     page = pages[4]
     local runs = CreateFrame("Frame", nil, page)
@@ -698,6 +699,25 @@ function GT.CreateSettings()
         GT.Print("[Thanks preview] " .. (message:find("%S") and message or "(blank)"))
     end, true)
     Button(thanks, "Reset defaults", 412, 260, 144, function() Reset("thanks") end)
+
+    local qol = pages[5]
+    Label(qol, "Quality of Life", 0, 0, "GameFontNormalLarge")
+    Checkbox(qol, "qolAutoAcceptInvites", "Automatically accept group invitations", 45)
+    Checkbox(qol, "qolFilterInvites", "Only auto-accept invitations from approved players", 79)
+    Checkbox(qol, "qolInviteFriends", "Approve WoW and Battle.net friends", 115)
+    Checkbox(qol, "qolInviteGuild", "Approve guild members", 149)
+    Label(qol, "Approved character names", 0, 190, "GameFontNormal")
+    local allowlist = Edit(qol, 0, 212, 556, 2048)
+    allowlist:SetScript("OnTextChanged", function(self, user)
+        if user then GT.db.qolInviteAllowlist = self:GetText() end
+    end)
+    refreshers[#refreshers + 1] = function() allowlist:SetText(GT.db.qolInviteAllowlist) end
+    Label(qol, "Separate names with commas. Use Name-Realm for other realms.", 0, 252, nil, colors.muted)
+    Rule(qol, 0, 284, 556)
+    Checkbox(qol, "qolAutoAcceptQuests", "Automatically accept quests", 307)
+    Checkbox(qol, "qolAutoTurnInQuests", "Automatically turn in completed quests", 341)
+    Label(qol, "Hold Shift while interacting to handle quests manually.", 27, 378, nil, colors.muted)
+    Label(qol, "Choose rewards yourself when there is more than one option.", 27, 400, nil, colors.muted)
 
     window:SetScript("OnShow", Refresh)
     window:Hide()

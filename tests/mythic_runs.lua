@@ -58,6 +58,72 @@ GT.Bloodlust = { Initialize = function() end }
 GrakkToolsDB = { lootItemIDs = "17, 18", lootSkipOwned = false, lootDelay = 0 }
 frames[1]:callback("ADDON_LOADED", "MejiTools")
 assert(MejiToolsDB.lootItemIDs == "17, 18" and MejiToolsDB.lootDelay == 0)
+assert(MejiToolsDB.bloodlustPanelLocked == false, "the Bloodlust panel should be movable by default")
+local accepted = 0
+function AcceptGroup() accepted = accepted + 1 end
+frames[1]:callback("PARTY_INVITE_REQUEST", "Alex")
+assert(accepted == 0)
+MejiToolsDB.qolAutoAcceptInvites = true
+frames[1]:callback("PARTY_INVITE_REQUEST", "Alex")
+assert(accepted == 1)
+MejiToolsDB.qolFilterInvites = true
+MejiToolsDB.qolInviteAllowlist = "Alex, Beta-OtherRealm"
+function GetNormalizedRealmName() return "Realm" end
+C_FriendList = { IsFriend = function(guid) return guid == "friend" end }
+function BNGetNumFriends() return 1 end
+C_BattleNet = {
+    GetFriendNumGameAccounts = function() return 1 end,
+    GetFriendGameAccountInfo = function() return { playerGuid = "bnet" } end,
+}
+function IsInGuild() return true end
+function GetNumGuildMembers() return 1 end
+function GetGuildRosterInfo() return unpack({ [17] = "guild" }, 1, 17) end
+local function invite(name, native, guid)
+    frames[1]:callback("PARTY_INVITE_REQUEST", name, false, false, false, native, false, false, guid)
+end
+invite("Alex-OtherRealm", false, "stranger")
+invite("Alex", false, "stranger")
+assert(accepted == 1)
+invite("Alex", true, "stranger")
+invite("beta-OtherRealm", false, "stranger")
+invite("Friend", true, "friend")
+invite("BattleNet", true, "bnet")
+invite("Guildmate", true, "guild")
+assert(accepted == 6)
+
+local questAction, shift, choices = nil, false, 2
+function IsShiftKeyDown() return shift end
+function AcceptQuest() questAction = "accept" end
+function IsQuestCompletable() return true end
+function CompleteQuest() questAction = "complete" end
+function GetNumQuestChoices() return choices end
+function GetQuestReward(index) questAction = index end
+C_GossipInfo = {
+    GetAvailableQuests = function() return {{ questID = 10 }} end,
+    GetActiveQuests = function() return {{ questID = 11 }, { questID = 12, isComplete = true }} end,
+    SelectAvailableQuest = function(id) questAction = id end,
+    SelectActiveQuest = function(id) questAction = id end,
+}
+frames[1]:callback("QUEST_DETAIL")
+assert(questAction == nil)
+MejiToolsDB.qolAutoAcceptQuests = true
+frames[1]:callback("GOSSIP_SHOW")
+assert(questAction == 10)
+frames[1]:callback("QUEST_DETAIL")
+assert(questAction == "accept")
+MejiToolsDB.qolAutoTurnInQuests = true
+frames[1]:callback("GOSSIP_SHOW")
+assert(questAction == 12)
+frames[1]:callback("QUEST_PROGRESS")
+assert(questAction == "complete")
+frames[1]:callback("QUEST_COMPLETE")
+assert(questAction == "complete")
+choices = 1
+frames[1]:callback("QUEST_COMPLETE")
+assert(questAction == 1)
+shift = true
+frames[1]:callback("QUEST_DETAIL")
+assert(questAction == 1)
 assert(GT.LootWatch.Import("|cffa335ee|Hitem:19:0|h[Some Item]|h|r, 17:2, 18:3"))
 assert(GT.LootWatch.Export() == "17:2, 18:3, 19:1")
 assert(not GT.LootWatch.Import("20, invalid") and GT.LootWatch.Export() == "17:2, 18:3, 19:1")
