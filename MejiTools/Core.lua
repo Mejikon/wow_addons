@@ -249,11 +249,11 @@ frame:SetScript("OnEvent", function(self, event, ...)
     GT.AutoGreet.Initialize()
     GT.LootWatch.Initialize()
     GT.Bloodlust.Initialize()
+    GT.InitializeMinimapButton()
 end)
 
-SLASH_MEJITOOLS1 = "/mejitools"
-SLASH_MEJITOOLS2 = "/mt"
-SLASH_MEJITOOLS3 = "/gt"
+SLASH_MEJITOOLS1 = "/mt"
+SLASH_MEJITOOLS2 = "/meji"
 SlashCmdList.MEJITOOLS = function()
     GT.ToggleSettings()
 end

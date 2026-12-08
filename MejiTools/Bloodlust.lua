@@ -9,6 +9,7 @@ local frame = CreateFrame("Frame")
 local previousExpiration, expiryTimer
 local observed = {}
 local panel
+local preview = false
 local displayKnown
 
 local function ReadExpiration(spellID)
@@ -82,9 +83,15 @@ end
 function Bloodlust.RefreshPanel()
     if not panel then return end
     local db = GT.db
-    panel:EnableMouse(not db.bloodlustPanelLocked)
-    panel:SetShown(db.bloodlustPanel and IsInGroup()
-        and (not db.bloodlustPanelMythicOnly or C_ChallengeMode.IsChallengeModeActive()))
+    panel:EnableMouse(preview or not db.bloodlustPanelLocked)
+    panel:SetShown(preview or (db.bloodlustPanel and IsInGroup()
+        and (not db.bloodlustPanelMythicOnly or C_ChallengeMode.IsChallengeModeActive())))
+end
+
+function Bloodlust.SetPanelPreview(shown)
+    preview = shown
+    panel:SetFrameStrata(preview and "FULLSCREEN_DIALOG" or "MEDIUM")
+    Bloodlust.RefreshPanel()
 end
 
 local function PlacePanel()
@@ -122,7 +129,7 @@ function Bloodlust.Initialize()
     panel:SetClampedToScreen(true)
     panel:RegisterForDrag("LeftButton")
     panel:SetScript("OnDragStart", function(self)
-        if not GT.db.bloodlustPanelLocked then self:StartMoving() end
+        if preview or not GT.db.bloodlustPanelLocked then self:StartMoving() end
     end)
     panel:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
@@ -141,6 +148,10 @@ function Bloodlust.Initialize()
         elapsed = elapsed + delta
         if elapsed < 0.2 then return end
         elapsed = 0
+        if preview then
+            label:SetText("Bloodlust ready")
+            return
+        end
         if previousExpiration then
             local seconds = math.ceil(previousExpiration - GetTime())
             if seconds > 0 then

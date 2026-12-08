@@ -443,7 +443,19 @@ function GT.CreateSettings()
     Checkbox(page, "bloodlustPanelLocked", "Lock panel position", 352, GT.Bloodlust.RefreshPanel)
     Checkbox(page, "bloodlustPanelMythicOnly", "Show panel only during an active Mythic+ key", 386, GT.Bloodlust.RefreshPanel)
     Button(page, "Reset position", 0, 426, 135, GT.Bloodlust.ResetPanel)
-    Label(page, "Drag the unlocked panel with the left mouse button.", 0, 472, nil, colors.muted)
+    local previewPanel = false
+    local previewButton = Button(page, "Preview panel", 145, 426, 135, function(self)
+        previewPanel = not previewPanel
+        GT.Bloodlust.SetPanelPreview(previewPanel)
+        self.label:SetText(previewPanel and "Finish moving" or "Preview panel")
+    end)
+    page:SetScript("OnHide", function()
+        if not previewPanel then return end
+        previewPanel = false
+        GT.Bloodlust.SetPanelPreview(false)
+        previewButton.label:SetText("Preview panel")
+    end)
+    Label(page, "Preview the panel and drag it with the left mouse button.", 0, 472, nil, colors.muted)
 
     page = pages[4]
     local runs = CreateFrame("Frame", nil, page)
@@ -746,4 +758,25 @@ end
 function GT.ToggleSettings()
     if not window then GT.CreateSettings() end
     window:SetShown(not window:IsShown())
+end
+
+function GT.InitializeMinimapButton()
+    local button = CreateFrame("Button", "MejiToolsMinimapButton", Minimap, "BackdropTemplate")
+    button:SetSize(28, 28)
+    button:SetPoint("BOTTOMLEFT", Minimap, "BOTTOMLEFT", 12, 14)
+    button:SetFrameLevel(Minimap:GetFrameLevel() + 5)
+    Paint(button, colors.background)
+
+    local icon = button:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", 2, -2)
+    icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    icon:SetTexture("Interface\\AddOns\\MejiTools\\Icon")
+    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    button:SetScript("OnClick", GT.ToggleSettings)
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText("MejiTools")
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
