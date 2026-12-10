@@ -1,6 +1,7 @@
 local addonName, GT = ...
 
 GT.defaults = {
+    spellAdviceEnabled = false,
     qolAutoAcceptInvites = false,
     qolFilterInvites = false,
     qolInviteFriends = true,
@@ -87,10 +88,12 @@ local function InitializeDB()
     db.characterRunHistory = type(saved.characterRunHistory) == "table" and saved.characterRunHistory or {}
     db.characterWishLists = type(saved.characterWishLists) == "table" and saved.characterWishLists or {}
     db.dungeonNotes = type(saved.dungeonNotes) == "table" and saved.dungeonNotes or {}
-    local position = saved.bloodlustPanelPosition
-    if type(position) == "table" and type(position.x) == "number" and type(position.y) == "number"
-        and math.abs(position.x) < math.huge and math.abs(position.y) < math.huge then
-        db.bloodlustPanelPosition = position
+    for _, key in ipairs({ "bloodlustPanelPosition", "spellAdvicePosition" }) do
+        local position = saved[key]
+        if type(position) == "table" and type(position.x) == "number" and type(position.y) == "number"
+            and math.abs(position.x) < math.huge and math.abs(position.y) < math.huge then
+            db[key] = position
+        end
     end
     MejiToolsDB, GT.db = db, db
 end

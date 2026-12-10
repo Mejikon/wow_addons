@@ -268,12 +268,12 @@ function GT.CreateSettings()
     end
 
     Rule(window, 32, 122, 556)
-    for i, title in ipairs({ "AutoGreet", "Loot Watch", "Bloodlust", "Mythic+ Runs", "Quality of Life" }) do
+    for i, title in ipairs({ "AutoGreet", "Loot Watch", "Bloodlust", "Mythic+ Runs", "Quality of Life", "Rotation" }) do
         local page = CreateFrame("Frame", nil, window)
         page:SetPoint("TOPLEFT", 32, -146)
         page:SetSize(556, 570)
         pages[i] = page
-        navigation[i] = Button(window, title, 32 + (i - 1) * 112, 78, 108, function() Select(i) end)
+        navigation[i] = Button(window, title, 32 + (i - 1) * 93, 78, 90, function() Select(i) end)
     end
 
     local greetChanged = GT.AutoGreet.SettingsChanged
@@ -749,6 +749,32 @@ function GT.CreateSettings()
         GT.RefreshSelfMarker()
     end)
     refreshers[#refreshers + 1] = function() UpdateMarkerLabel(markerButton) end
+
+    local rotation = pages[6]
+    Label(rotation, "Blood Death Knight", 0, 0, "GameFontNormalLarge")
+    Checkbox(rotation, "spellAdviceEnabled", "Show the next recommended spell", 39, GT.SpellAdvice.Refresh)
+    Label(rotation, "Live recommendations use Blizzard's Assisted Combat for the active specialization.", 27, 73,
+        nil, colors.muted, 525)
+    Button(rotation, "Start opener", 0, 111, 130, GT.SpellAdvice.StartOpener, true)
+    Button(rotation, "Toggle accuracy test", 145, 111, 165, GT.SpellAdvice.ToggleAccuracyTest)
+    Label(rotation, "Shift-drag the spell icon to move it.", 323, 121, nil, colors.muted)
+    Label(rotation, "Cast the spell, then click the icon to advance. Right-click it to end the opener.", 0, 153,
+        nil, colors.muted, 556)
+    Rule(rotation, 0, 184, 556)
+    Label(rotation, "Deathbringer priority reference", 0, 202, "GameFontNormal")
+    Label(rotation, table.concat({
+        "1. Death Strike if you need urgent healing, have over 70 Runic Power, or Coagulopathy is about to expire.",
+        "2. Marrowrend if Exterminate has less than 3 seconds left.",
+        "3. Reaper's Mark when ready. Place Death and Decay first if it isn't already ticking under the target.",
+        "4. Dancing Rune Weapon when ready. If both cooldowns are ready, cast Reaper's Mark first.",
+        "5. Marrowrend with Exterminate on one target while Dancing Rune Weapon is down.",
+        "6. Marrowrend with Exterminate in AoE.",
+        "7. Blood Boil with Boiling Point.",
+        "8. Death Grip or Death's Caress if Bone Shield is about to expire or you can't reach melee in time.",
+        "9. Death and Decay when its buff is missing.",
+        "10. Blood Boil to avoid capping charges.",
+        "11. Heart Strike to keep three runes recharging.",
+    }, "\n"), 0, 230, "GameFontHighlight", colors.text, 550)
 
     window:SetScript("OnShow", Refresh)
     window:Hide()

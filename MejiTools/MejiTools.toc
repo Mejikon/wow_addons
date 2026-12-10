@@ -10,4 +10,5 @@ Core.lua
 AutoGreet.lua
 LootWatch.lua
 Bloodlust.lua
+SpellAdvice.lua
 Settings.lua
