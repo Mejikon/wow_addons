@@ -190,39 +190,9 @@ local function HandleQuest(event)
     end
 end
 
-local function HasMarker(unit, marker)
-    local index = GetRaidTargetIndex(unit)
-    return not (issecretvalue and issecretvalue(index)) and index == marker
-end
-
-function GT.RefreshSelfMarker()
-    if not GT.db.qolSelfMarkerEnabled then return end
-    local marker = GT.db.qolSelfMarker
-    if HasMarker("player", marker) then return end
-    local raid = IsInRaid()
-    local prefix = raid and "raid" or "party"
-    local members = raid and GetNumGroupMembers() or GetNumSubgroupMembers()
-    -- Avoid taking a teammate's marker and starting a loop with their addon.
-    for index = 1, members do
-        if HasMarker(prefix .. index, marker) then return end
-    end
-    pcall(SetRaidTarget, "player", marker)
-end
-
-local markerEvents = {
-    PLAYER_ENTERING_WORLD = true,
-    GROUP_ROSTER_UPDATE = true,
-    RAID_TARGET_UPDATE = true,
-    PLAYER_REGEN_ENABLED = true,
-}
-
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:SetScript("OnEvent", function(self, event, ...)
-    if markerEvents[event] then
-        GT.RefreshSelfMarker()
-        return
-    end
     if event == "PARTY_INVITE_REQUEST" then
         local inviter, _, _, _, nativeRealm, _, _, guid = ...
         if GT.db.qolAutoAcceptInvites and InviteAllowed(inviter, nativeRealm, guid) then AcceptGroup() end
@@ -244,7 +214,6 @@ frame:SetScript("OnEvent", function(self, event, ...)
     if (...) ~= addonName then return end
     self:UnregisterEvent("ADDON_LOADED")
     InitializeDB()
-    for eventName in pairs(markerEvents) do self:RegisterEvent(eventName) end
     for _, name in ipairs({ "PARTY_INVITE_REQUEST", "LFG_ROLE_CHECK_SHOW", "GOSSIP_SHOW", "QUEST_GREETING",
         "QUEST_DETAIL", "QUEST_PROGRESS", "QUEST_COMPLETE" }) do
         self:RegisterEvent(name)

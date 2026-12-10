@@ -151,16 +151,34 @@ end
 
 local function RatingChart(parent)
     local chart = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    chart:SetSize(518, 150)
+    chart:SetSize(518, 184)
     Paint(chart, colors.panel)
     local title = Label(chart, "", 12, 9, "GameFontNormal", colors.text)
-    local top = Label(chart, "", 12, 30, nil, colors.muted)
-    local bottom = Label(chart, "", 12, 109, nil, colors.muted)
-    local startDate = Label(chart, "", 52, 126, nil, colors.muted)
-    local endDate = Label(chart, "", 416, 126, nil, colors.muted)
-    Rule(chart, 52, 37, 444)
-    Rule(chart, 52, 116, 444)
+    local startDate = Label(chart, "", 58, 160, nil, colors.muted)
+    local endDate = Label(chart, "", 0, 0, nil, colors.muted)
+    endDate:ClearAllPoints()
+    endDate:SetPoint("TOPRIGHT", chart, "TOPRIGHT", -17, -160)
+    local plotLeft, plotWidth, plotTop, plotHeight = 58, 443, 42, 105
+    local grid = {}
+    for i = 0, 3 do
+        local y = plotTop + i * plotHeight / 3
+        Rule(chart, plotLeft, y, plotWidth)
+        grid[i + 1] = Label(chart, "", 12, y - 6, nil, colors.muted)
+    end
     local dots, lines = {}, {}
+
+    local function DrawSegment(index, x1, y1, x2, y2)
+        local line = lines[index]
+        if not line then
+            line = chart:CreateLine(nil, "ARTWORK")
+            line:SetColorTexture(unpack(colors.accent))
+            line:SetThickness(2)
+            lines[index] = line
+        end
+        line:SetStartPoint("TOPLEFT", chart, x1, y1)
+        line:SetEndPoint("TOPLEFT", chart, x2, y2)
+        line:SetShown(x1 ~= x2 or y1 ~= y2)
+    end
 
     return chart, function(points)
         chart:SetShown(#points > 0)
@@ -172,11 +190,13 @@ local function RatingChart(parent)
         end
         if low == high then low, high = math.max(0, low - 10), high + 10 end
         title:SetText(("Mythic+ rating: %.0f (%+.0f)"):format(last.score, last.score - first.score))
-        top:SetText(("%.0f"):format(high))
-        bottom:SetText(("%.0f"):format(low))
+        for i, label in ipairs(grid) do
+            label:SetText(("%.0f"):format(high - (i - 1) * (high - low) / 3))
+        end
         startDate:SetText(date("%d %b %Y", first.at))
         endDate:SetText(first.at ~= last.at and date("%d %b %Y", last.at) or "")
 
+        local previousX, previousY
         for i, point in ipairs(points) do
             local dot = dots[i]
             if not dot then
@@ -184,9 +204,10 @@ local function RatingChart(parent)
                 dot:SetSize(14, 14)
                 dot:EnableMouse(true)
                 local marker = dot:CreateTexture(nil, "OVERLAY")
-                marker:SetSize(7, 7)
+                marker:SetSize(6, 6)
                 marker:SetPoint("CENTER")
                 marker:SetColorTexture(unpack(colors.accent))
+                dot.marker = marker
                 dot:SetScript("OnEnter", function(self)
                     local sample = self.point
                     GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -209,26 +230,21 @@ local function RatingChart(parent)
                 dots[i] = dot
             end
             dot.point = point
-            local x = 52 + 444 * (point.at - first.at) / math.max(1, last.at - first.at)
-            local y = -116 + 79 * (point.score - low) / (high - low)
+            local x = plotLeft + plotWidth * (point.at - first.at) / math.max(1, last.at - first.at)
+            local y = -plotTop - plotHeight * (high - point.score) / (high - low)
             dot:ClearAllPoints()
             dot:SetPoint("CENTER", chart, "TOPLEFT", x, y)
+            local size = i == #points and 9 or 6
+            dot.marker:SetSize(size, size)
             dot:Show()
             if i > 1 then
-                local line = lines[i - 1]
-                if not line then
-                    line = chart:CreateLine(nil, "ARTWORK")
-                    line:SetColorTexture(unpack(colors.accent))
-                    line:SetThickness(2)
-                    lines[i - 1] = line
-                end
-                line:SetStartPoint("CENTER", dots[i - 1])
-                line:SetEndPoint("CENTER", dot)
-                line:Show()
+                DrawSegment(2 * i - 3, previousX, previousY, x, previousY)
+                DrawSegment(2 * i - 2, x, previousY, x, y)
             end
+            previousX, previousY = x, y
         end
         for i = #points + 1, #dots do dots[i]:Hide() end
-        for i = #points, #lines do lines[i]:Hide() end
+        for i = 2 * #points - 1, #lines do lines[i]:Hide() end
     end
 end
 
@@ -634,7 +650,7 @@ function GT.CreateSettings()
         if #points > 0 then
             chart:ClearAllPoints()
             chart:SetPoint("TOPLEFT", 0, -y)
-            y = y + 162
+            y = y + chart:GetHeight() + 12
         else
             noRating:ClearAllPoints()
             noRating:SetPoint("TOPLEFT", 0, -y)
@@ -735,7 +751,7 @@ function GT.CreateSettings()
     Rule(qol, 0, 434, 556)
     Checkbox(qol, "qolAutoAcceptRoleChecks", "Automatically confirm role checks", 456)
     Label(qol, "Confirms the roles already selected in the Group Finder.", 27, 489, nil, colors.muted)
-    Checkbox(qol, "qolSelfMarkerEnabled", "Automatically mark my character", 522, GT.RefreshSelfMarker)
+    Checkbox(qol, "qolSelfMarkerEnabled", "Show the self-marker button by the minimap", 522, GT.RefreshSelfMarker)
     local markers = { 1, 2, 3, 4, 5, 6, 7, 8 }
     local markerNames = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
     local function UpdateMarkerLabel(button)
@@ -805,4 +821,36 @@ function GT.InitializeMinimapButton()
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    local marker = CreateFrame("Button", "MejiToolsSelfMarkerButton", UIParent,
+        "SecureActionButtonTemplate,BackdropTemplate")
+    marker:SetSize(28, 28)
+    marker:SetPoint("RIGHT", Minimap, "BOTTOMLEFT", 8, 28)
+    marker:SetFrameStrata("MEDIUM")
+    Paint(marker, colors.background)
+    marker:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
+    marker:SetAttribute("type", "raidtarget")
+    marker:SetAttribute("unit", "player")
+    marker:SetAttribute("action", "set")
+    local markerTexture = marker:CreateTexture(nil, "ARTWORK")
+    markerTexture:SetAllPoints()
+    marker:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    marker:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText("Mark my character")
+        GameTooltip:Show()
+    end)
+    marker:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    function GT.RefreshSelfMarker()
+        if InCombatLockdown() then return end
+        local index = GT.db.qolSelfMarker
+        marker:SetAttribute("marker", index)
+        markerTexture:SetTexture(("Interface\\TargetingFrame\\UI-RaidTargetingIcon_%d"):format(index))
+        marker:SetShown(GT.db.qolSelfMarkerEnabled)
+    end
+    local events = CreateFrame("Frame")
+    events:RegisterEvent("PLAYER_REGEN_ENABLED")
+    events:SetScript("OnEvent", GT.RefreshSelfMarker)
+    GT.RefreshSelfMarker()
 end
