@@ -91,7 +91,7 @@ local function InitializeDB()
     db.dungeonNotes = type(saved.dungeonNotes) == "table" and saved.dungeonNotes or {}
     db.defensiveSpells = type(saved.defensiveSpells) == "table" and saved.defensiveSpells
         or { { id = 48707 }, { id = 48792 }, { id = 55233 }, { id = 49028 }, { id = 51052 }, { id = 194679 } }
-    for _, key in ipairs({ "bloodlustPanelPosition", "spellAdvicePosition", "selfMarkerPosition" }) do
+    for _, key in ipairs({ "bloodlustPanelPosition", "spellAdvicePosition", "selfMarkerPosition", "defensiveBarPosition" }) do
         local position = saved[key]
         if type(position) == "table" and type(position.x) == "number" and type(position.y) == "number"
             and math.abs(position.x) < math.huge and math.abs(position.y) < math.huge then

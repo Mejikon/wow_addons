@@ -795,6 +795,7 @@ function GT.CreateSettings()
     local defensives = pages[7]
     Label(defensives, "Defensive cooldowns", 0, 0, "GameFontNormalLarge")
     Checkbox(defensives, "defensiveBarEnabled", "Show defensive cooldown bar", 38, GT.Defensives.Refresh)
+    Label(defensives, "Shift-drag the bar to move it.", 330, 48, nil, colors.muted)
     local spellInput = Edit(defensives, 0, 83, 415)
     local notice = Label(defensives, "Enter a spell name or ID. Checked spells appear in list order when learned.",
         0, 124, nil, colors.muted, 550)
