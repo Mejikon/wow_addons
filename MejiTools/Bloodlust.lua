@@ -43,12 +43,20 @@ local function ReadLockout(now)
     return latest
 end
 
+local function Announce(message, channel)
+    if not message:find("%S") then return end
+    if C_ChallengeMode.IsChallengeModeActive() or GT.ChatLocked() then
+        UIErrorsFrame:AddMessage(message, 0.55, 0.81, 1)
+    end
+    GT.SendGroupMessage(message, channel)
+end
+
 function Bloodlust.Test(send)
     local message = GT.db.bloodlustMessage
     if not message:find("%S") then GT.Print("The Bloodlust message is blank."); return end
     local channel = GT.ResolveChannel(GT.db.bloodlustChannel)
     if send then
-        GT.SendGroupMessage("[Bloodlust test] " .. message, channel)
+        Announce("[Bloodlust test] " .. message, channel)
     else
         local destination = not GT.ChatLocked() and channel and GT.channelLabels[channel] or "Only me"
         GT.Print("[Bloodlust preview • " .. destination .. "] " .. message)
@@ -77,7 +85,7 @@ local function Check()
     end
     if not expired or not GT.db.bloodlustEnabled then return end
 
-    GT.SendGroupMessage(GT.db.bloodlustMessage, GT.ResolveChannel(GT.db.bloodlustChannel))
+    Announce(GT.db.bloodlustMessage, GT.ResolveChannel(GT.db.bloodlustChannel))
 end
 
 function Bloodlust.RefreshPanel()
