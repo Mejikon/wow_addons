@@ -284,12 +284,12 @@ function GT.CreateSettings()
     end
 
     Rule(window, 32, 122, 556)
-    for i, title in ipairs({ "AutoGreet", "Loot Watch", "Bloodlust", "Mythic+ Runs", "Quality of Life", "Rotation" }) do
+    for i, title in ipairs({ "AutoGreet", "Loot Watch", "Bloodlust", "Mythic+ Runs", "Quality of Life", "Rotation", "Defensives" }) do
         local page = CreateFrame("Frame", nil, window)
         page:SetPoint("TOPLEFT", 32, -146)
         page:SetSize(556, 570)
         pages[i] = page
-        navigation[i] = Button(window, title, 32 + (i - 1) * 93, 78, 90, function() Select(i) end)
+        navigation[i] = Button(window, title, 32 + (i - 1) * 80, 78, 77, function() Select(i) end)
     end
 
     local greetChanged = GT.AutoGreet.SettingsChanged
@@ -792,6 +792,73 @@ function GT.CreateSettings()
         "11. Heart Strike to keep three runes recharging.",
     }, "\n"), 0, 230, "GameFontHighlight", colors.text, 550)
 
+    local defensives = pages[7]
+    Label(defensives, "Defensive cooldowns", 0, 0, "GameFontNormalLarge")
+    Checkbox(defensives, "defensiveBarEnabled", "Show defensive cooldown bar", 38, GT.Defensives.Refresh)
+    local spellInput = Edit(defensives, 0, 83, 415)
+    local notice = Label(defensives, "Enter a spell name or ID. Checked spells appear in list order when learned.",
+        0, 124, nil, colors.muted, 550)
+    local spellScroll = CreateFrame("ScrollFrame", nil, defensives, "UIPanelScrollFrameTemplate")
+    spellScroll:SetPoint("TOPLEFT", 0, -153)
+    spellScroll:SetSize(528, 400)
+    local spellContent = CreateFrame("Frame", nil, spellScroll)
+    spellContent:SetSize(528, 400)
+    spellScroll:SetScrollChild(spellContent)
+    local spellRows = {}
+    local function RefreshSpells()
+        local spells = GT.db.defensiveSpells
+        local y = 0
+        for index, entry in ipairs(spells) do
+            local row = spellRows[index]
+            if not row then
+                row = CreateFrame("Frame", nil, spellContent)
+                row:SetWidth(522)
+                row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+                row.check:SetPoint("LEFT", 0, 0)
+                row.check:SetSize(26, 26)
+                row.check:SetScript("OnClick", function(self)
+                    row.entry.hidden = not self:GetChecked()
+                    GT.Defensives.Refresh()
+                end)
+                row.name = Label(row, "", 33, 8, "GameFontHighlight", colors.text, 425)
+                Button(row, "Remove", 455, 0, 65, function()
+                    table.remove(GT.db.defensiveSpells, row.index)
+                    GT.Defensives.Refresh()
+                    RefreshSpells()
+                end)
+                spellRows[index] = row
+            end
+            row.index, row.entry = index, entry
+            row.check:SetChecked(not entry.hidden)
+            row.name:SetText(C_Spell.GetSpellName(entry.id) or tostring(entry.id))
+            y = PlaceRow(row, y, math.max(32, row.name:GetStringHeight() + 12))
+        end
+        HideUnusedRows(spellRows, #spells)
+        SizeScrollContent(spellScroll, spellContent, 400, y)
+    end
+    local function AddSpell()
+        local input = spellInput:GetText():match("^%s*(.-)%s*$")
+        local id = tonumber(input)
+        if id and (id < 1 or id > 2147483647 or id % 1 ~= 0) then
+            notice:SetText("Enter a positive spell ID.")
+            return
+        end
+        local info = input ~= "" and C_Spell.GetSpellInfo(id or input)
+        if not info then notice:SetText("Spell not found. Try its numeric spell ID."); return end
+        for _, entry in ipairs(GT.db.defensiveSpells) do
+            if entry.id == info.spellID then notice:SetText("That spell is already listed."); return end
+        end
+        table.insert(GT.db.defensiveSpells, { id = info.spellID })
+        spellInput:SetText("")
+        spellInput:ClearFocus()
+        notice:SetText("Added " .. info.name .. ".")
+        GT.Defensives.Refresh()
+        RefreshSpells()
+    end
+    spellInput:SetScript("OnEnterPressed", AddSpell)
+    Button(defensives, "Add spell", 431, 84, 125, AddSpell, true)
+    refreshers[#refreshers + 1] = RefreshSpells
+
     window:SetScript("OnShow", Refresh)
     window:Hide()
     Select(1)
@@ -868,6 +935,7 @@ function GT.InitializeMinimapButton()
     marker:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText("Mark my character")
+        GameTooltip:AddLine("Right-drag to move out of combat.", 0.8, 0.8, 0.8)
         GameTooltip:Show()
     end)
     marker:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -887,4 +955,3 @@ function GT.InitializeMinimapButton()
     end)
     GT.RefreshSelfMarker()
 end
-        GameTooltip:AddLine("Right-drag to move out of combat.", 0.8, 0.8, 0.8)

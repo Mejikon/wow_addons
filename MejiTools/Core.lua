@@ -2,6 +2,7 @@ local addonName, GT = ...
 
 GT.defaults = {
     spellAdviceEnabled = false,
+    defensiveBarEnabled = false,
     qolAutoAcceptInvites = false,
     qolFilterInvites = false,
     qolInviteFriends = true,
@@ -88,6 +89,8 @@ local function InitializeDB()
     db.characterRunHistory = type(saved.characterRunHistory) == "table" and saved.characterRunHistory or {}
     db.characterWishLists = type(saved.characterWishLists) == "table" and saved.characterWishLists or {}
     db.dungeonNotes = type(saved.dungeonNotes) == "table" and saved.dungeonNotes or {}
+    db.defensiveSpells = type(saved.defensiveSpells) == "table" and saved.defensiveSpells
+        or { { id = 48707 }, { id = 48792 }, { id = 55233 }, { id = 49028 }, { id = 51052 }, { id = 194679 } }
     for _, key in ipairs({ "bloodlustPanelPosition", "spellAdvicePosition", "selfMarkerPosition" }) do
         local position = saved[key]
         if type(position) == "table" and type(position.x) == "number" and type(position.y) == "number"

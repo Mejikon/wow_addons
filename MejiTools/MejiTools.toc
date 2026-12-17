@@ -11,4 +11,5 @@ AutoGreet.lua
 LootWatch.lua
 Bloodlust.lua
 SpellAdvice.lua
+Defensives.lua
 Settings.lua
