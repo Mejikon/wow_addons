@@ -825,11 +825,41 @@ function GT.InitializeMinimapButton()
     local marker = CreateFrame("Button", "MejiToolsSelfMarkerButton", UIParent,
         "SecureActionButtonTemplate,BackdropTemplate")
     marker:SetSize(28, 28)
-    marker:SetPoint("RIGHT", Minimap, "BOTTOMLEFT", 8, 28)
+    local function PlaceMarker()
+        marker:ClearAllPoints()
+        local position = GT.db.selfMarkerPosition
+        if position then
+            marker:SetPoint("CENTER", UIParent, "CENTER", position.x, position.y)
+        else
+            marker:SetPoint("RIGHT", Minimap, "BOTTOMLEFT", 8, 28)
+        end
+    end
+    PlaceMarker()
+    marker:SetMovable(true)
+    marker:SetClampedToScreen(true)
+    marker:RegisterForDrag("RightButton")
+    local moving = false
+    local function SaveMarkerPosition(self)
+        if not moving or InCombatLockdown() then return end
+        moving = false
+        self:StopMovingOrSizing()
+        local x, y = self:GetCenter()
+        local parentX, parentY = UIParent:GetCenter()
+        if x and y and parentX and parentY then
+            GT.db.selfMarkerPosition = { x = x - parentX, y = y - parentY }
+        end
+        PlaceMarker()
+    end
+    marker:SetScript("OnDragStart", function(self)
+        if InCombatLockdown() then return end
+        moving = true
+        self:StartMoving()
+    end)
+    marker:SetScript("OnDragStop", SaveMarkerPosition)
     marker:SetFrameStrata("MEDIUM")
     Paint(marker, colors.background)
     marker:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
-    marker:SetAttribute("type", "raidtarget")
+    marker:SetAttribute("type1", "raidtarget")
     marker:SetAttribute("unit", "player")
     marker:SetAttribute("action", "set")
     local markerTexture = marker:CreateTexture(nil, "ARTWORK")
@@ -851,6 +881,10 @@ function GT.InitializeMinimapButton()
     end
     local events = CreateFrame("Frame")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
-    events:SetScript("OnEvent", GT.RefreshSelfMarker)
+    events:SetScript("OnEvent", function()
+        SaveMarkerPosition(marker)
+        GT.RefreshSelfMarker()
+    end)
     GT.RefreshSelfMarker()
 end
+        GameTooltip:AddLine("Right-drag to move out of combat.", 0.8, 0.8, 0.8)
